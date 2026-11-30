@@ -3,6 +3,7 @@ package com.lokahe.backend.rovortex
 import com.lokahe.backend.rovortex.model.AuthRequest
 import com.lokahe.backend.rovortex.model.AuthResponse
 import com.lokahe.backend.rovortex.model.ChangePasswordRequest
+import com.lokahe.backend.rovortex.model.ChangeUsernameRequest
 import com.lokahe.backend.rovortex.model.EmailEntryConfirmRequest
 import com.lokahe.backend.rovortex.model.EmailEntryRequest
 import com.lokahe.backend.rovortex.model.IdentityResponse
@@ -75,6 +76,12 @@ interface ApiService {
     suspend fun patchProfile(
         @Header("Authorization") bearerToken: String,
         @Body body: ProfilePatch
+    ): Response<MeResponse>
+
+    @PUT("api/users/me/username")
+    suspend fun changeUsername(
+        @Header("Authorization") bearerToken: String,
+        @Body body: ChangeUsernameRequest
     ): Response<MeResponse>
 
     @PUT("api/users/me/password")

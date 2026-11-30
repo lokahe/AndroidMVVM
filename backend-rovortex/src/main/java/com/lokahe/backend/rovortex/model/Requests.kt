@@ -61,6 +61,11 @@ data class ProfilePatch(
     @SerializedName("website_url") val websiteUrl: String? = null
 )
 
+/** PUT /api/users/me/username */
+data class ChangeUsernameRequest(
+    @SerializedName("new_username") val newUsername: String
+)
+
 data class PasswordResetRequest(
     @SerializedName("email") val email: String
 )

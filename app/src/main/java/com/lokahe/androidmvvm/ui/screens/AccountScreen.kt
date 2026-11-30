@@ -16,15 +16,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment.Companion.CenterVertically
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lokahe.androidmvvm.R
@@ -36,6 +43,10 @@ import com.lokahe.domain.model.SessionInfo
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.regex.Pattern
+
+/** Mirrors the server rule: 3-32 chars, letter first, letters/digits/'_' only. */
+private val USERNAME: Pattern = Pattern.compile("^[A-Za-z][A-Za-z0-9_]{2,31}$")
 
 @Composable
 fun AccountScreen(id: String? = null) {
@@ -43,6 +54,7 @@ fun AccountScreen(id: String? = null) {
     val user by viewModel.currentUser.collectAsState()
     val identities by viewModel.identities.collectAsState()
     val sessions by viewModel.sessions.collectAsState()
+    var showUsernameEditor by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { viewModel.refresh() }
     MainScaffold(
         title = stringResource(R.string.account)
@@ -65,6 +77,12 @@ fun AccountScreen(id: String? = null) {
                             )
                         }
                     }
+                    ProfileRow(
+                        label = stringResource(R.string.username),
+                        value = user?.name,
+                        actionLabel = stringResource(R.string.edit),
+                        onAction = { showUsernameEditor = true }
+                    )
                     ProfileRow(
                         label = stringResource(R.string.email),
                         value = user?.email
@@ -138,6 +156,16 @@ fun AccountScreen(id: String? = null) {
             }
         }
     }
+    if (showUsernameEditor) {
+        UsernameEditorDialog(
+            current = user?.name ?: "",
+            onDismiss = { showUsernameEditor = false },
+            onConfirm = { newUsername ->
+                showUsernameEditor = false
+                viewModel.changeUsername(newUsername)
+            }
+        )
+    }
 }
 
 @Composable
@@ -158,18 +186,80 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ProfileRow(label: String, value: String?) {
+private fun ProfileRow(
+    label: String,
+    value: String?,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = CenterVertically
     ) {
         Text(text = label, style = MaterialTheme.typography.bodyMedium)
-        Text(
-            text = value ?: "-",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Row(verticalAlignment = CenterVertically) {
+            Text(
+                text = value ?: "-",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (actionLabel != null && onAction != null) {
+                TextButton(onClick = onAction) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun UsernameEditorDialog(
+    current: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var name by remember { mutableStateOf(current) }
+    val valid = name != current && USERNAME.matcher(name).matches()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.edit_username)) },
+        text = {
+            OutlinedTextField(
+                modifier = Modifier.fillMaxWidth(),
+                value = name,
+                onValueChange = { name = it },
+                label = {
+                    Text(
+                        stringResource(
+                            if (name.isEmpty() || USERNAME.matcher(name).matches())
+                                R.string.username else R.string.invalid_username_format
+                        )
+                    )
+                },
+                supportingText = { Text(stringResource(R.string.username_rule)) },
+                isError = name.isNotEmpty() && !USERNAME.matcher(name).matches(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                singleLine = true
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid,
+                onClick = { onConfirm(name.trim()) }
+            ) {
+                Text(stringResource(R.string.confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
 }
 
 @Composable

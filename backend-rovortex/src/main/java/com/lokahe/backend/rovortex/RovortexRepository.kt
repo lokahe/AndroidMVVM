@@ -4,6 +4,7 @@ import com.lokahe.backend.rovortex.mapper.buildProfilePatch
 import com.lokahe.backend.rovortex.mapper.toAuthResult
 import com.lokahe.backend.rovortex.mapper.toDomain
 import com.lokahe.backend.rovortex.model.AuthRequest
+import com.lokahe.backend.rovortex.model.ChangeUsernameRequest
 import com.lokahe.backend.rovortex.model.EmailEntryConfirmRequest
 import com.lokahe.backend.rovortex.model.EmailEntryRequest
 import com.lokahe.backend.rovortex.model.PasswordResetRequest
@@ -130,6 +131,14 @@ class RovortexRepository @Inject constructor(
             apiService.patchProfile(
                 bearerToken = token.bearer,
                 body = buildProfilePatch(avatarUrl = url, hasAvatarUrl = true)
+            )
+        }.asDomain { it.toDomain().profile!! }
+
+    override fun changeUsername(token: String, newUsername: String): Flow<ApiResult<Profile>> =
+        safeApiCall {
+            apiService.changeUsername(
+                bearerToken = token.bearer,
+                body = ChangeUsernameRequest(newUsername.trim())
             )
         }.asDomain { it.toDomain().profile!! }
 

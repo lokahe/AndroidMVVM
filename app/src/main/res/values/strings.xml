@@ -71,4 +71,9 @@
     <string name="no_sessions">No other login devices</string>
     <string name="kick_device">Revoke</string>
     <string name="unknown_device">Unknown device</string>
+    <string name="username">Username</string>
+    <string name="edit">Edit</string>
+    <string name="edit_username">Change username</string>
+    <string name="invalid_username_format">Must start with a letter; letters, digits and _ only</string>
+    <string name="username_rule">3-32 characters, starts with a letter</string>
 </resources>

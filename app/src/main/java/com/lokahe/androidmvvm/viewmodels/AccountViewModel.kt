@@ -13,6 +13,7 @@ import com.lokahe.domain.repository.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import jakarta.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -49,6 +50,21 @@ class AccountViewModel @Inject constructor(
                     toast(R.string.success.str())
                     userRepository.fetchSessions(token).cole()
                         .onSuccess { sessions.value = it }
+                }
+                .onFailure { toast(it.message) }
+                .onException { toast(it.message ?: R.string.unkown_error.str()) }
+        }
+    }
+
+    fun changeUsername(newUsername: String) {
+        viewModelScope.launch {
+            val token = getAccessToken() ?: return@launch
+            userRepository.changeUsername(token, newUsername).cole()
+                .onSuccess {
+                    userManager.userFlow.firstOrNull()?.let { user ->
+                        userManager.saveUser(user.copy(name = it.name, fullName = it.name, profile = it))
+                    }
+                    toast(R.string.success.str())
                 }
                 .onFailure { toast(it.message) }
                 .onException { toast(it.message ?: R.string.unkown_error.str()) }
