@@ -6,6 +6,7 @@ import com.lokahe.backend.rovortex.model.ChangePasswordRequest
 import com.lokahe.backend.rovortex.model.ChangeUsernameRequest
 import com.lokahe.backend.rovortex.model.EmailEntryConfirmRequest
 import com.lokahe.backend.rovortex.model.EmailEntryRequest
+import com.lokahe.backend.rovortex.model.GoogleIdTokenRequest
 import com.lokahe.backend.rovortex.model.IdentityResponse
 import com.lokahe.backend.rovortex.model.MeResponse
 import com.lokahe.backend.rovortex.model.PasswordResetRequest
@@ -56,6 +57,10 @@ interface ApiService {
     /** Code confirm: logs in (registered) or creates the account (unregistered). */
     @POST("api/auth/email-entry/confirm")
     suspend fun emailEntryConfirm(@Body body: EmailEntryConfirmRequest): Response<AuthResponse>
+
+    /** Native Google sign-in: Credential Manager id_token → session. */
+    @POST("api/auth/oauth/google/id-token")
+    suspend fun googleIdToken(@Body body: GoogleIdTokenRequest): Response<AuthResponse>
 
     @GET("api/users/me")
     suspend fun me(@Header("Authorization") bearerToken: String): Response<MeResponse>

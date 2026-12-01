@@ -58,6 +58,12 @@ interface AuthRepository {
     fun buildAuthorizeUrl(provider: String): String
 
     /**
+     * Exchange a native platform credential (e.g. a Google OIDC id_token
+     * from Credential Manager) for a session.
+     */
+    fun signInWithIdToken(idToken: String, provider: String): Flow<ApiResult<AuthResult>>
+
+    /**
      * Parse the OAuth callback payload (the JSON the backend renders at its
      * callback URL) into an [AuthResult]; null when it is not a session.
      */

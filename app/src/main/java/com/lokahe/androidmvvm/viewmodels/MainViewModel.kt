@@ -1,5 +1,6 @@
 package com.lokahe.androidmvvm.viewmodels
 
+import android.content.Context
 import android.webkit.CookieManager
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +11,7 @@ import com.lokahe.androidmvvm.emptyNull
 import com.lokahe.androidmvvm.str
 import com.lokahe.androidmvvm.toast
 import com.lokahe.androidmvvm.utils.Utils
+import com.lokahe.auth.AuthProvider
 import com.lokahe.database.model.Person
 import com.lokahe.database.repository.DataBaseRepository
 import com.lokahe.domain.model.AuthEntryOutcome
@@ -20,6 +22,7 @@ import com.lokahe.log.L
 import com.lokahe.store.repository.PreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import jakarta.inject.Inject
+import jakarta.inject.Named
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.firstOrNull
@@ -31,7 +34,8 @@ class MainViewModel @Inject constructor(
     private val dbRepository: DataBaseRepository,
     authRepository: AuthRepository,
     userRepository: UserRepository,
-    userManager: UserManager
+    userManager: UserManager,
+    @Named("google") private val googleAuthProvider: AuthProvider
 ) : BaseViewModel(repository, authRepository, userRepository, userManager) {
 
     init {
@@ -162,6 +166,27 @@ class MainViewModel @Inject constructor(
     fun clearGitHubCookies() {
         CookieManager.getInstance().removeAllCookies(null)
         CookieManager.getInstance().flush()
+    }
+
+    // ---- Google sign-in (native Credential Manager, id_token exchange) ----
+
+    /**
+     * Launch the native Google account picker; on success the OIDC id_token
+     * is exchanged for a session. Requires GOOGLE_WEB_CLIENT_ID (must equal
+     * the server's OAUTH_GOOGLE_CLIENT_ID) configured in local.properties.
+     */
+    fun signInWithGoogle(activityContext: Context) {
+        viewModelScope.launch {
+            val idToken = googleAuthProvider.signIn(activityContext)
+            if (idToken == null) {
+                L.d("GoogleSignIn") { "cancelled or failed" }
+                return@launch
+            }
+            authRepository.signInWithIdToken(idToken, "google").cole()
+                .onSuccess { save(it) }
+                .onFailure { toast(it.message) }
+                .onException { toast(it.message ?: R.string.unkown_error.str()) }
+        }
     }
 
     fun updateAvatar(url: String) {

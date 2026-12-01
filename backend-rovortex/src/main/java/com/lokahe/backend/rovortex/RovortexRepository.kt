@@ -7,6 +7,7 @@ import com.lokahe.backend.rovortex.model.AuthRequest
 import com.lokahe.backend.rovortex.model.ChangeUsernameRequest
 import com.lokahe.backend.rovortex.model.EmailEntryConfirmRequest
 import com.lokahe.backend.rovortex.model.EmailEntryRequest
+import com.lokahe.backend.rovortex.model.GoogleIdTokenRequest
 import com.lokahe.backend.rovortex.model.PasswordResetRequest
 import com.lokahe.backend.rovortex.model.RefreshRequest
 import com.lokahe.domain.model.AuthEntryOutcome
@@ -119,6 +120,12 @@ class RovortexRepository @Inject constructor(
      */
     override fun parseOAuthResponse(body: String): AuthResult? =
         GsonProvider.authResponse(body)?.takeIf { !it.token.isNullOrEmpty() }?.toAuthResult()
+
+    override fun signInWithIdToken(idToken: String, provider: String): Flow<ApiResult<AuthResult>> {
+        require(provider == "google") { "unsupported id_token provider: $provider" }
+        return safeApiCall { apiService.googleIdToken(GoogleIdTokenRequest(idToken)) }
+            .asDomain { it.toAuthResult() }
+    }
 
     // ---- UserRepository ----
 

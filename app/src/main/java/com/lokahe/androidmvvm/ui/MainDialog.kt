@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
@@ -134,8 +135,8 @@ fun SignOutDialog() {
 @Composable
 fun SignInDialog() {
     val viewModel = LocalViewModel.current as MainViewModel
+    val context = LocalContext.current
     var showGithubWebView by remember { mutableStateOf(false) }
-    var showGoogleWebView by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -239,7 +240,7 @@ fun SignInDialog() {
                             )
                         }
                         IconButton(
-                            onClick = { showGoogleWebView = true },
+                            onClick = { viewModel.signInWithGoogle(context) },
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(MaterialTheme.colorScheme.background)
@@ -290,9 +291,6 @@ fun SignInDialog() {
 
     if (showGithubWebView) {
         OAuthWebViewDialog(provider = "github", title = "Sign in with GitHub", onDismiss = { showGithubWebView = false })
-    }
-    if (showGoogleWebView) {
-        OAuthWebViewDialog(provider = "google", title = "Sign in with Google", onDismiss = { showGoogleWebView = false })
     }
 }
 

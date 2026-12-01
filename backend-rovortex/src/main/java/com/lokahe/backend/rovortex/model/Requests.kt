@@ -66,6 +66,11 @@ data class ChangeUsernameRequest(
     @SerializedName("new_username") val newUsername: String
 )
 
+/** POST /api/auth/oauth/google/id-token — Credential Manager id_token exchange. */
+data class GoogleIdTokenRequest(
+    @SerializedName("id_token") val idToken: String
+)
+
 data class PasswordResetRequest(
     @SerializedName("email") val email: String
 )
