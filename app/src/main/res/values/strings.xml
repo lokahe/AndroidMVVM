@@ -78,5 +78,5 @@
     <string name="username_rule">3-32 characters, starts with a letter</string>
     <string name="display_name">Display name</string>
     <string name="edit_display_name">Change display name</string>
-    <string name="display_name_rule">Up to 64 characters; leave empty to fall back to username</string>
+    <string name="display_name_rule">Up to 64 characters</string>
 </resources>

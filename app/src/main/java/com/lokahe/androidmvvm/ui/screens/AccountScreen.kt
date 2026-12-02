@@ -286,8 +286,9 @@ private fun DisplayNameEditorDialog(
     onConfirm: (String) -> Unit
 ) {
     var name by remember { mutableStateOf(current) }
-    // Server rule: 1-64 chars (validate_profile_patch). Empty clears it.
-    val valid = name.length <= 64 && name.trim() != current
+    // Server rule: 1-64 chars (validate_profile_patch). Blank input is not
+    // allowed — clearing would need an explicit JSON null, which Gson drops.
+    val valid = name.isNotBlank() && name.length <= 64 && name.trim() != current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.edit_display_name)) },
@@ -305,7 +306,7 @@ private fun DisplayNameEditorDialog(
         confirmButton = {
             TextButton(
                 enabled = valid,
-                onClick = { onConfirm(name.trim().ifEmpty { " " }) }
+                onClick = { onConfirm(name.trim()) }
             ) {
                 Text(stringResource(R.string.confirm))
             }
