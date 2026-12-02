@@ -76,4 +76,7 @@
     <string name="edit_username">Change username</string>
     <string name="invalid_username_format">Must start with a letter; letters, digits and _ only</string>
     <string name="username_rule">3-32 characters, starts with a letter</string>
+    <string name="display_name">Display name</string>
+    <string name="edit_display_name">Change display name</string>
+    <string name="display_name_rule">Up to 64 characters; leave empty to fall back to username</string>
 </resources>

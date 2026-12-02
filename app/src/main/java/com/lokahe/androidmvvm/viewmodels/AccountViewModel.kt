@@ -56,6 +56,21 @@ class AccountViewModel @Inject constructor(
         }
     }
 
+    fun changeDisplayName(displayName: String) {
+        viewModelScope.launch {
+            val token = getAccessToken() ?: return@launch
+            userRepository.updateDisplayName(token, displayName).cole()
+                .onSuccess { profile ->
+                    userManager.userFlow.firstOrNull()?.let { user ->
+                        userManager.saveUser(user.copy(fullName = profile.name ?: user.fullName, profile = profile))
+                    }
+                    toast(R.string.success.str())
+                }
+                .onFailure { toast(it.message) }
+                .onException { toast(it.message ?: R.string.unkown_error.str()) }
+        }
+    }
+
     fun changeUsername(newUsername: String) {
         viewModelScope.launch {
             val token = getAccessToken() ?: return@launch

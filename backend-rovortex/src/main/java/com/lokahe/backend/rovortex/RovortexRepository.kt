@@ -141,6 +141,14 @@ class RovortexRepository @Inject constructor(
             )
         }.asDomain { it.toDomain().profile!! }
 
+    override fun updateDisplayName(token: String, displayName: String): Flow<ApiResult<Profile>> =
+        safeApiCall {
+            apiService.patchProfile(
+                bearerToken = token.bearer,
+                body = buildProfilePatch(displayName = displayName.trim(), hasDisplayName = true)
+            )
+        }.asDomain { it.toDomain().profile!! }
+
     override fun changeUsername(token: String, newUsername: String): Flow<ApiResult<User>> =
         safeApiCall {
             apiService.changeUsername(

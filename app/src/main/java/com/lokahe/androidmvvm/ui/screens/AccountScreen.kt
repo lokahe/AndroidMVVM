@@ -55,6 +55,7 @@ fun AccountScreen(id: String? = null) {
     val identities by viewModel.identities.collectAsState()
     val sessions by viewModel.sessions.collectAsState()
     var showUsernameEditor by remember { mutableStateOf(false) }
+    var showDisplayNameEditor by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { viewModel.refresh() }
     MainScaffold(
         title = stringResource(R.string.account)
@@ -82,6 +83,12 @@ fun AccountScreen(id: String? = null) {
                         value = user?.name,
                         actionLabel = stringResource(R.string.edit),
                         onAction = { showUsernameEditor = true }
+                    )
+                    ProfileRow(
+                        label = stringResource(R.string.display_name),
+                        value = user?.fullName,
+                        actionLabel = stringResource(R.string.edit),
+                        onAction = { showDisplayNameEditor = true }
                     )
                     ProfileRow(
                         label = stringResource(R.string.email),
@@ -163,6 +170,16 @@ fun AccountScreen(id: String? = null) {
             onConfirm = { newUsername ->
                 showUsernameEditor = false
                 viewModel.changeUsername(newUsername)
+            }
+        )
+    }
+    if (showDisplayNameEditor) {
+        DisplayNameEditorDialog(
+            current = user?.fullName ?: "",
+            onDismiss = { showDisplayNameEditor = false },
+            onConfirm = { newDisplayName ->
+                showDisplayNameEditor = false
+                viewModel.changeDisplayName(newDisplayName)
             }
         )
     }
@@ -250,6 +267,45 @@ private fun UsernameEditorDialog(
             TextButton(
                 enabled = valid,
                 onClick = { onConfirm(name.trim()) }
+            ) {
+                Text(stringResource(R.string.confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun DisplayNameEditorDialog(
+    current: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var name by remember { mutableStateOf(current) }
+    // Server rule: 1-64 chars (validate_profile_patch). Empty clears it.
+    val valid = name.length <= 64 && name.trim() != current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.edit_display_name)) },
+        text = {
+            OutlinedTextField(
+                modifier = Modifier.fillMaxWidth(),
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.display_name)) },
+                supportingText = { Text(stringResource(R.string.display_name_rule)) },
+                isError = name.length > 64,
+                singleLine = true
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid,
+                onClick = { onConfirm(name.trim().ifEmpty { " " }) }
             ) {
                 Text(stringResource(R.string.confirm))
             }

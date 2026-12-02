@@ -15,6 +15,9 @@ interface UserRepository {
     /** Update the signed-in user's avatar URL (rovortex: PATCH profile). */
     fun updateAvatar(token: String, url: String): Flow<ApiResult<Profile>>
 
+    /** Update the signed-in user's display name (rovortex: PATCH profile). */
+    fun updateDisplayName(token: String, displayName: String): Flow<ApiResult<Profile>>
+
     /** Change the signed-in user's username (rovortex: PUT /api/users/me/username). */
     fun changeUsername(token: String, newUsername: String): Flow<ApiResult<User>>
 
