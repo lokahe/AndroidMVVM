@@ -60,9 +60,15 @@ class AccountViewModel @Inject constructor(
         viewModelScope.launch {
             val token = getAccessToken() ?: return@launch
             userRepository.changeUsername(token, newUsername).cole()
-                .onSuccess {
+                .onSuccess { updated ->
                     userManager.userFlow.firstOrNull()?.let { user ->
-                        userManager.saveUser(user.copy(name = it.name, fullName = it.name, profile = it))
+                        userManager.saveUser(
+                            user.copy(
+                                name = updated.name,
+                                fullName = updated.fullName,
+                                profile = updated.profile ?: user.profile
+                            )
+                        )
                     }
                     toast(R.string.success.str())
                 }

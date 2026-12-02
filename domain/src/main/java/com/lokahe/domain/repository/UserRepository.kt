@@ -3,6 +3,7 @@ package com.lokahe.domain.repository
 import com.lokahe.domain.model.IdentityInfo
 import com.lokahe.domain.model.Profile
 import com.lokahe.domain.model.SessionInfo
+import com.lokahe.domain.model.User
 import com.lokahe.http.ApiResult
 import kotlinx.coroutines.flow.Flow
 
@@ -15,7 +16,7 @@ interface UserRepository {
     fun updateAvatar(token: String, url: String): Flow<ApiResult<Profile>>
 
     /** Change the signed-in user's username (rovortex: PUT /api/users/me/username). */
-    fun changeUsername(token: String, newUsername: String): Flow<ApiResult<Profile>>
+    fun changeUsername(token: String, newUsername: String): Flow<ApiResult<User>>
 
     /** Connected OAuth/magic platforms (rovortex: GET /api/users/me/identities). */
     fun fetchIdentities(token: String): Flow<ApiResult<List<IdentityInfo>>>

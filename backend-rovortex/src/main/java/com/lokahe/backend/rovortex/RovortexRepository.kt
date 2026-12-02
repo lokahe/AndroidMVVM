@@ -141,13 +141,13 @@ class RovortexRepository @Inject constructor(
             )
         }.asDomain { it.toDomain().profile!! }
 
-    override fun changeUsername(token: String, newUsername: String): Flow<ApiResult<Profile>> =
+    override fun changeUsername(token: String, newUsername: String): Flow<ApiResult<User>> =
         safeApiCall {
             apiService.changeUsername(
                 bearerToken = token.bearer,
                 body = ChangeUsernameRequest(newUsername.trim())
             )
-        }.asDomain { it.toDomain().profile!! }
+        }.asDomain { it.toDomain() }
 
     override fun fetchIdentities(token: String): Flow<ApiResult<List<IdentityInfo>>> =
         safeApiCall { apiService.identities(bearerToken = token.bearer) }
