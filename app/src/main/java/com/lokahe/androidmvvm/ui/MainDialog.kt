@@ -137,6 +137,7 @@ fun SignInDialog() {
     val viewModel = LocalViewModel.current as MainViewModel
     val context = LocalContext.current
     var showGithubWebView by remember { mutableStateOf(false) }
+    var showGoogleWebView by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -240,7 +241,7 @@ fun SignInDialog() {
                             )
                         }
                         IconButton(
-                            onClick = { viewModel.signInWithGoogle(context) },
+                            onClick = { showGoogleWebView = true },
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(MaterialTheme.colorScheme.background)
@@ -248,6 +249,18 @@ fun SignInDialog() {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_google),
                                 contentDescription = "Google",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.signInWithGoogle(context) },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.background)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_google),
+                                contentDescription = "Google One Tap",
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -291,6 +304,9 @@ fun SignInDialog() {
 
     if (showGithubWebView) {
         OAuthWebViewDialog(provider = "github", title = "Sign in with GitHub", onDismiss = { showGithubWebView = false })
+    }
+    if (showGoogleWebView) {
+        OAuthWebViewDialog(provider = "google", title = "Sign in with Google", onDismiss = { showGoogleWebView = false })
     }
 }
 
