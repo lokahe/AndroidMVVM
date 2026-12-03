@@ -8,6 +8,7 @@ import com.lokahe.androidmvvm.toast
 import com.lokahe.domain.model.IdentityInfo
 import com.lokahe.domain.model.SessionInfo
 import com.lokahe.domain.repository.UserRepository
+import com.lokahe.http.ApiResult
 import com.lokahe.store.repository.PreferencesRepository
 import com.lokahe.domain.repository.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -56,9 +57,9 @@ class AccountViewModel @Inject constructor(
         }
     }
 
-    fun changeDisplayName(displayName: String) {
-        viewModelScope.launch {
-            val token = getAccessToken() ?: return@launch
+    /** Returns true when the change was accepted (UI keeps the dialog open on failure). */
+    suspend fun changeDisplayName(displayName: String): Boolean =
+        getAccessToken()?.let { token ->
             userRepository.updateDisplayName(token, displayName).cole()
                 .onSuccess { profile ->
                     userManager.userFlow.firstOrNull()?.let { user ->
@@ -68,12 +69,11 @@ class AccountViewModel @Inject constructor(
                 }
                 .onFailure { toast(it.message) }
                 .onException { toast(it.message ?: R.string.unkown_error.str()) }
-        }
-    }
+        }.let { it is ApiResult.Success }
 
-    fun changeUsername(newUsername: String) {
-        viewModelScope.launch {
-            val token = getAccessToken() ?: return@launch
+    /** Returns true when the change was accepted (UI keeps the dialog open on failure). */
+    suspend fun changeUsername(newUsername: String): Boolean =
+        getAccessToken()?.let { token ->
             userRepository.changeUsername(token, newUsername).cole()
                 .onSuccess { updated ->
                     userManager.userFlow.firstOrNull()?.let { user ->
@@ -89,6 +89,5 @@ class AccountViewModel @Inject constructor(
                 }
                 .onFailure { toast(it.message) }
                 .onException { toast(it.message ?: R.string.unkown_error.str()) }
-        }
-    }
+        }.let { it is ApiResult.Success }
 }

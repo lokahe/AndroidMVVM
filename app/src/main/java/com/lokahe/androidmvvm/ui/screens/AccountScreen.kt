@@ -25,6 +25,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment.Companion.CenterVertically
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lokahe.androidmvvm.R
 import com.lokahe.androidmvvm.UserHeaderOption
@@ -56,6 +58,7 @@ fun AccountScreen(id: String? = null) {
     val sessions by viewModel.sessions.collectAsState()
     var showUsernameEditor by remember { mutableStateOf(false) }
     var showDisplayNameEditor by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { viewModel.refresh() }
     MainScaffold(
         title = stringResource(R.string.account)
@@ -168,8 +171,11 @@ fun AccountScreen(id: String? = null) {
             current = user?.name ?: "",
             onDismiss = { showUsernameEditor = false },
             onConfirm = { newUsername ->
-                showUsernameEditor = false
-                viewModel.changeUsername(newUsername)
+                // Close only on success: server rejections (e.g. taken) keep
+                // the dialog up so the user can edit and retry.
+                scope.launch {
+                    if (viewModel.changeUsername(newUsername)) showUsernameEditor = false
+                }
             }
         )
     }
@@ -178,8 +184,9 @@ fun AccountScreen(id: String? = null) {
             current = user?.fullName ?: "",
             onDismiss = { showDisplayNameEditor = false },
             onConfirm = { newDisplayName ->
-                showDisplayNameEditor = false
-                viewModel.changeDisplayName(newDisplayName)
+                scope.launch {
+                    if (viewModel.changeDisplayName(newDisplayName)) showDisplayNameEditor = false
+                }
             }
         )
     }
