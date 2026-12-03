@@ -30,7 +30,10 @@ fun MeResponse.toDomain(): User = User(
     email = email,
     phone = null,
     name = username,
-    fullName = displayName ?: username,
+    // Honest display_name (null when unset) — the username fallback lives in
+    // User.name(), never baked into fullName, or editing username would
+    // clobber the display-name row.
+    fullName = displayName,
     avatarUrl = avatarUrl,
     profile = Profile(
         id = id,
