@@ -74,8 +74,10 @@ fun AuthResponse.toAuthResult(): AuthResult = AuthResult(
         refreshToken = refreshToken,
         // Rovortex exposes refresh expiry as RFC3339; the access JWT itself is
         // 2h. Store the refresh expiry epoch so BaseViewModel keeps refreshing
-        // the access token while the session is alive.
-        expiresAt = refreshExpiresAt?.toEpochSeconds()
+        // the access token while the session is alive; refreshedAt drives the
+        // proactive renewal window (100 min < 2h TTL).
+        expiresAt = refreshExpiresAt?.toEpochSeconds(),
+        refreshedAt = java.time.Instant.now().epochSecond
     ),
     user = user?.toDomain()
 )

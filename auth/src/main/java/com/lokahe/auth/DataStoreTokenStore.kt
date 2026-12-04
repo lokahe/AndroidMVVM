@@ -27,6 +27,7 @@ class DataStoreTokenStore @Inject constructor(
         val ACCESS_TOKEN = stringPreferencesKey("user_token")
         val ACCESS_TOKEN_EXPIRES_AT = longPreferencesKey("user_token_expires_at")
         val REFRESH_TOKEN = stringPreferencesKey("user_refresh_token")
+        val REFRESHED_AT = longPreferencesKey("user_token_refreshed_at")
     }
 
     override val sessionFlow: Flow<Session?> = dataStore.data.map { prefs ->
@@ -34,10 +35,11 @@ class DataStoreTokenStore @Inject constructor(
         val accessToken = prefs[Keys.ACCESS_TOKEN]
         val expiresAt = prefs[Keys.ACCESS_TOKEN_EXPIRES_AT]
         val refreshToken = prefs[Keys.REFRESH_TOKEN]
+        val refreshedAt = prefs[Keys.REFRESHED_AT]
         if (userId == null && accessToken == null && expiresAt == null && refreshToken == null) {
             null
         } else {
-            Session(userId, accessToken, refreshToken, expiresAt)
+            Session(userId, accessToken, refreshToken, expiresAt, refreshedAt)
         }
     }
 
@@ -49,6 +51,7 @@ class DataStoreTokenStore @Inject constructor(
             session.accessToken?.let { prefs[Keys.ACCESS_TOKEN] = it }
             session.refreshToken?.let { prefs[Keys.REFRESH_TOKEN] = it }
             session.expiresAt?.let { prefs[Keys.ACCESS_TOKEN_EXPIRES_AT] = it }
+            session.refreshedAt?.let { prefs[Keys.REFRESHED_AT] = it }
         }
     }
 
@@ -58,6 +61,7 @@ class DataStoreTokenStore @Inject constructor(
             prefs.remove(Keys.ACCESS_TOKEN)
             prefs.remove(Keys.REFRESH_TOKEN)
             prefs.remove(Keys.ACCESS_TOKEN_EXPIRES_AT)
+            prefs.remove(Keys.REFRESHED_AT)
         }
     }
 }

@@ -29,6 +29,9 @@ import kotlinx.coroutines.runBlocking
 
 private val _activeDialogs = mutableStateListOf<AppDialog>()
 
+/** Renew the access token after 100 min (server TTL is 2h; stay well inside). */
+private const val ACCESS_RENEW_AFTER_SECS: Long = 100 * 60
+
 open class BaseViewModel(
     protected val repository: PreferencesRepository,
     protected val authRepository: AuthRepository,
@@ -89,11 +92,23 @@ open class BaseViewModel(
         return userManager.currentSession()?.accessToken
     }
 
+    /**
+     * The backend hides the access-token expiry (JWT, 2h). Renew when the
+     * pair was granted more than [ACCESS_RENEW_AFTER_SECS] ago — well inside
+     * the TTL, so a request never goes out with a token that is about to
+     * lapse. expiresAt only caps the refresh token (30d) and kicks to login.
+     */
     private suspend fun checkTokenExpires() {
-        userManager.currentSession()?.expiresAt?.let {
-            if (it < curSecond()) {
-                refreshToken()
-            }
+        val session = userManager.currentSession() ?: return
+        val now = curSecond()
+        val expiresAt = session.expiresAt
+        if (expiresAt != null && expiresAt < now) {
+            refreshToken()
+            return
+        }
+        val age = session.refreshedAt?.let { now - it } ?: Long.MAX_VALUE
+        if (age > ACCESS_RENEW_AFTER_SECS) {
+            refreshToken()
         }
     }
 
