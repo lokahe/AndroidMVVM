@@ -136,6 +136,9 @@ dependencies {
     // Local Room database (entities / DAOs / DataBaseRepository)
     implementation(project(":database"))
 
+    // rustkv crash last-words + KV state (UniFFI bindings + uploader)
+    implementation(project(":crash"))
+
     // Retrofit / OkHttp / Gson now come transitively from :http (:backend-rovortex owns the API)
     // Test
     testImplementation(libs.junit)

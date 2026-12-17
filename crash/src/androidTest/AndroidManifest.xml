@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- androidTest APK 需要 INTERNET 权限做连通性探针（测试 APK 是独立包，
+     不继承宿主 manifest 的权限） -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>

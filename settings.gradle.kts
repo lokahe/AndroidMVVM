@@ -22,6 +22,7 @@ include(
     ":http",
     ":log",
     ":store",
-    ":database"
+    ":database",
+    ":crash"
 )
  

@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.lokahe.log.L
 import com.lokahe.log.LogConfig
 import com.lokahe.log.LogLevel
+import com.lokahe.crash.Crash
 import dagger.hilt.android.HiltAndroidApp
 import java.lang.ref.WeakReference
 import android.os.Build.VERSION.SDK_INT as API
@@ -50,6 +51,13 @@ class MyApplication : Application() {
             LogConfig(
                 minLevel = if (BuildConfig.DEBUG) LogLevel.DEBUG else LogLevel.WARN
             )
+        )
+
+        // Init rustkv crash last-words (:crash): install before anything else
+        // can crash; recovery + upload happen on a background thread.
+        Crash.init(
+            this,
+            endpoint = BuildConfig.ROVORTEX_URL.trimEnd('/') + "/api/crash"
         )
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
