@@ -36,11 +36,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lokahe.androidmvvm.BuildConfig
 import com.lokahe.androidmvvm.R
 import com.lokahe.androidmvvm.UserHeaderOption
 import com.lokahe.androidmvvm.ui.widget.MainScaffold
 import com.lokahe.androidmvvm.ui.widget.UserHeader
 import com.lokahe.androidmvvm.viewmodels.AccountViewModel
+import com.lokahe.crash.Crash
 import com.lokahe.domain.model.SessionInfo
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -58,6 +60,7 @@ fun AccountScreen(id: String? = null) {
     val sessions by viewModel.sessions.collectAsState()
     var showUsernameEditor by remember { mutableStateOf(false) }
     var showDisplayNameEditor by remember { mutableStateOf(false) }
+    var showCrashConfirm by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { viewModel.refresh() }
     MainScaffold(
@@ -164,6 +167,28 @@ fun AccountScreen(id: String? = null) {
                     }
                 }
             }
+            if (BuildConfig.DEBUG) {
+                item {
+                    SectionCard(title = stringResource(R.string.section_debug)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = CenterVertically
+                        ) {
+                            Text(
+                                modifier = Modifier.weight(1f),
+                                text = stringResource(R.string.crash_test_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(onClick = { showCrashConfirm = true }) {
+                                Text(text = stringResource(R.string.crash_test))
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     if (showUsernameEditor) {
@@ -190,6 +215,37 @@ fun AccountScreen(id: String? = null) {
             }
         )
     }
+    if (showCrashConfirm) {
+        AlertDialog(
+            onDismissRequest = { showCrashConfirm = false },
+            title = { Text(text = stringResource(R.string.crash_test)) },
+            text = { Text(text = stringResource(R.string.crash_test_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCrashConfirm = false
+                    triggerTestCrash()
+                }) {
+                    Text(stringResource(R.string.confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCrashConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+}
+
+/**
+ * Same flow as DebugCrashReceiver (adb): breadcrumb KV + lastwords line, then
+ * a deliberate SIGSEGV. The process dies here by design; the recovered report
+ * uploads on the next launch.
+ */
+private fun triggerTestCrash() {
+    Crash.store.putStr("debug_marker", "ui-crash-test")
+    Crash.store.appendLastwords("UI crash test requested from AccountScreen")
+    Crash.store.debugCrash()
 }
 
 @Composable
