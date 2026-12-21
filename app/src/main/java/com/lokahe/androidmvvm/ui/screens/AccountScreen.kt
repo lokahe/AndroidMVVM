@@ -243,8 +243,12 @@ fun AccountScreen(id: String? = null) {
  * uploads on the next launch.
  */
 private fun triggerTestCrash() {
-    Crash.store.putStr("debug_marker", "ui-crash-test")
-    Crash.store.appendLastwords("UI crash test requested from AccountScreen")
+    // Stamp each tap: rustkv reports carry no timestamp, so identical test
+    // crashes produce the same fingerprint and the server dedups them away
+    // (200, no new admin row). A unique marker makes every tap visible.
+    val stamp = java.time.LocalTime.now().withNano(0)
+    Crash.store.putStr("debug_marker", "ui-crash-test@$stamp")
+    Crash.store.appendLastwords("UI crash test requested at $stamp")
     Crash.store.debugCrash()
 }
 

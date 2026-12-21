@@ -84,7 +84,9 @@ object Crash {
 
     private fun appInfo(context: Context): List<KvPair> {
         val pkg = context.packageManager.getPackageInfo(context.packageName, 0)
+        // "name" 键被服务端 extract_app_summary 提取为列表页的 App 列（缺了显示 "—"）。
         return listOf(
+            KvPair("name", context.packageName),
             KvPair("app_version", pkg.versionName ?: "?"),
             KvPair("app_version_code", pkg.longVersionCode.toString()),
             KvPair("os", "Android ${Build.VERSION.RELEASE} API${Build.VERSION.SDK_INT}"),
@@ -127,7 +129,13 @@ object Crash {
             client.newCall(Request.Builder().url(endpoint).post(body).build())
                 .execute().use { resp ->
                     when {
-                        resp.isSuccessful -> UploadResult.OK
+                        // Success path logs too — "silently worked" is
+                        // indistinguishable from "never happened" when
+                        // debugging from logcat alone.
+                        resp.isSuccessful -> {
+                            L.i(TAG) { "upload ok: ${resp.body?.string()}" }
+                            UploadResult.OK
+                        }
                         resp.code == 429 -> {
                             L.w(TAG) { "upload rate-limited (429), keep pending" }
                             UploadResult.RETRY
