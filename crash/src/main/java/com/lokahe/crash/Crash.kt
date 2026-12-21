@@ -2,6 +2,7 @@ package com.lokahe.crash
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import com.lokahe.log.L
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -64,8 +65,26 @@ object Crash {
         kv = RustKv.open(kvDir, KV_NAME)
         val installed = kv.installCrashLastwords(kvDir, KV_NAME, 0u)
         pendingDir = File(context.filesDir, "crash-pending").apply { mkdirs() }
+        installJavaCrashHandler()
         L.i(TAG) { "rustkv lastwords installed=$installed degraded=${kv.isDegraded()}" }
         io.execute { recoverAndFlush(context) }
+    }
+
+    /**
+     * Java 未捕获异常走这里：完整堆栈写进遗言（FATAL 前缀 → 服务端
+     * crash_event 段），弥补 native SIGSEGV 路径只能带寄存器现场的缺口。
+     * 截断 4KB 保护环形区；随后转发系统默认 handler 保持 FATAL EXCEPTION
+     * logcat / tombstone 原有行为。
+     */
+    private fun installJavaCrashHandler() {
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching {
+                val text = "FATAL ${t.name}\n${Log.getStackTraceString(e)}"
+                Crash.store.appendLastwords(text.take(4000))
+            }
+            prev?.uncaughtException(t, e)
+        }
     }
 
     private fun recoverAndFlush(context: Context) {
@@ -107,11 +126,13 @@ object Crash {
 
     private fun uploadPending() {
         val files = pendingDir.listFiles()?.sortedBy { it.name } ?: return
-        for (f in files) {
-            when (upload(f.readText())) {
-                UploadResult.OK, UploadResult.REJECTED -> f.delete()
-                UploadResult.RETRY -> {} // 保留，下次启动重试
-            }
+        // 一次启动只传一份：服务端 per-IP 限流 10s 间隔，连发必撞 429
+        // 白打请求（2026-12-21 实测 200ms 间隔连吃 5 个 429）。剩余的
+        // 留给下次启动自然传出。
+        val f = files.firstOrNull() ?: return
+        when (upload(f.readText())) {
+            UploadResult.OK, UploadResult.REJECTED -> f.delete()
+            UploadResult.RETRY -> {} // 保留，下次启动重试
         }
     }
 
