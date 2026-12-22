@@ -81,6 +81,8 @@
     <string name="display_name_rule">Up to 64 characters</string>
     <string name="section_debug">Debug</string>
     <string name="crash_test">Crash test (rustkv)</string>
-    <string name="crash_test_desc">Deliberately raises SIGSEGV to test the last-words pipeline.</string>
+    <string name="crash_test_desc">Deliberately kills the process (Java exception or native SIGSEGV) to test the last-words pipeline.</string>
     <string name="crash_test_confirm">Kill the process now? The crash report uploads after relaunch.</string>
+    <string name="crash_test_java">Java crash</string>
+    <string name="crash_test_native">Native crash</string>
 </resources>

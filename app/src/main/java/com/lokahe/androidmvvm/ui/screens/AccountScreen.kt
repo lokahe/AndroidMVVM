@@ -221,11 +221,19 @@ fun AccountScreen(id: String? = null) {
             title = { Text(text = stringResource(R.string.crash_test)) },
             text = { Text(text = stringResource(R.string.crash_test_confirm)) },
             confirmButton = {
-                TextButton(onClick = {
-                    showCrashConfirm = false
-                    triggerTestCrash()
-                }) {
-                    Text(stringResource(R.string.confirm))
+                Row {
+                    TextButton(onClick = {
+                        showCrashConfirm = false
+                        triggerTestJavaCrash()
+                    }) {
+                        Text(stringResource(R.string.crash_test_java))
+                    }
+                    TextButton(onClick = {
+                        showCrashConfirm = false
+                        triggerTestCrash()
+                    }) {
+                        Text(stringResource(R.string.crash_test_native))
+                    }
                 }
             },
             dismissButton = {
@@ -250,6 +258,20 @@ private fun triggerTestCrash() {
     Crash.store.putStr("debug_marker", "ui-crash-test@$stamp")
     Crash.store.appendLastwords("UI crash test requested at $stamp")
     Crash.store.debugCrash()
+}
+
+/**
+ * Java-crash variant: same breadcrumb stamping, then a real uncaught
+ * exception. The Crash facade's UncaughtExceptionHandler writes the FATAL
+ * stack (with this call site's file:line) into the ring before forwarding
+ * to the system handler — this is the channel that surfaces full stacks in
+ * admin, which the native path cannot (no unwind window inside a signal).
+ */
+private fun triggerTestJavaCrash() {
+    val stamp = java.time.LocalTime.now().withNano(0)
+    Crash.store.putStr("debug_marker", "ui-java-crash-test@$stamp")
+    Crash.store.appendLastwords("UI Java crash test requested at $stamp")
+    throw IllegalStateException("java crash test @ $stamp")
 }
 
 @Composable
