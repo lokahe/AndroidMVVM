@@ -59,6 +59,8 @@ class MyApplication : Application() {
             this,
             endpoint = BuildConfig.ROVORTEX_URL.trimEnd('/') + "/api/crash"
         )
+        // ANR watchdog：主线程 4s 无响应即实时上报（进程不死场景）
+        Crash.startAnrWatchdog()
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {

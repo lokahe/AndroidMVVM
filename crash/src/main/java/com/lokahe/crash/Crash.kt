@@ -8,6 +8,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import uniffi.kv_ffi.KvPair
@@ -44,6 +45,7 @@ object Crash {
     private lateinit var pendingDir: File
     private lateinit var kvDir: String
     private var endpoint: String = ""
+    private lateinit var appContext: Context
 
     /** 业务状态 KV（init 之后可用；面包屑自动联动崩溃时间线）。 */
     val store: RustKv get() = kv
@@ -54,12 +56,20 @@ object Crash {
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
+    // 实时上报专用：崩溃/ANR 场景进程濒死或主线程堵死，不值得等满 25s——
+    // 10s 内传不出去就落 pending，下次启动兜底。
+    private val clientFast = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .build()
+
     /**
      * 安装遗言区 + 恢复上次崩溃报告。幂等（重复调用只警告不崩）。
      * 主线程同步开销 ≈ 两次 mmap open（毫秒级）；恢复与上报在后台线程。
      */
     fun init(context: Context, endpoint: String) {
         check(!this::kv.isInitialized) { "Crash.init called twice" }
+        appContext = context.applicationContext
         this.endpoint = endpoint
         kvDir = File(context.filesDir, KV_SUBDIR).apply { mkdirs() }.absolutePath
         kv = RustKv.open(kvDir, KV_NAME)
@@ -67,8 +77,11 @@ object Crash {
         pendingDir = File(context.filesDir, "crash-pending").apply { mkdirs() }
         installJavaCrashHandler()
         L.i(TAG) { "rustkv lastwords installed=$installed degraded=${kv.isDegraded()}" }
-        io.execute { recoverAndFlush(context) }
+        io.execute { recoverAndFlush() }
     }
+
+    /** 启动主线程 ANR watchdog（4s 心跳抢在系统 5s 判定前实时上报）。幂等。 */
+    fun startAnrWatchdog() = AnrWatchdog.start()
 
     /**
      * Java 未捕获异常走这里：完整堆栈写进遗言（FATAL 前缀 → 服务端
@@ -83,14 +96,27 @@ object Crash {
                 val text = "FATAL ${t.name}\n${Log.getStackTraceString(e)}"
                 Crash.store.appendLastwords(text.take(4000))
             }
+            // 实时上报：此刻进程还活着，趁死前把报告拼出来直接传。
+            // 失败落 pending，下次启动兜底（用户崩完可能再也不回来）。
+            runCatching { realtimeReport() }
             prev?.uncaughtException(t, e)
         }
     }
 
-    private fun recoverAndFlush(context: Context) {
+    /** 拼当前遗言（含刚写入的 FATAL）→ 落 pending → 立即上传，成功即删文件。 */
+    private fun realtimeReport() {
+        val report = kv.takeCrashReport(kvDir, KV_NAME, appInfo()) ?: return
+        val f = savePending(report)
+        when (upload(report, fast = true)) {
+            UploadResult.OK, UploadResult.REJECTED -> f.delete()
+            UploadResult.RETRY -> {}
+        }
+    }
+
+    private fun recoverAndFlush() {
         try {
             uploadPending()
-            val report = kv.takeCrashReport(kvDir, KV_NAME, appInfo(context))
+            val report = kv.takeCrashReport(kvDir, KV_NAME, appInfo())
             if (report != null) {
                 savePending(report)
                 L.i(TAG) { "recovered crash report (${report.length}b), uploading" }
@@ -101,11 +127,11 @@ object Crash {
         }
     }
 
-    private fun appInfo(context: Context): List<KvPair> {
-        val pkg = context.packageManager.getPackageInfo(context.packageName, 0)
+    private fun appInfo(): List<KvPair> {
+        val pkg = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
         // "name" 键被服务端 extract_app_summary 提取为列表页的 App 列（缺了显示 "—"）。
         return listOf(
-            KvPair("name", context.packageName),
+            KvPair("name", appContext.packageName),
             KvPair("app_version", pkg.versionName ?: "?"),
             KvPair("app_version_code", pkg.longVersionCode.toString()),
             KvPair("os", "Android ${Build.VERSION.RELEASE} API${Build.VERSION.SDK_INT}"),
@@ -115,13 +141,13 @@ object Crash {
 
     // ---- pending 队列（文件名带时间戳，字典序 = 时间序） ----
 
-    private fun savePending(report: String) {
-        val files = pendingDir.listFiles()?.sortedBy { it.name } ?: return
+    private fun savePending(report: String): File {
+        val files = pendingDir.listFiles()?.sortedBy { it.name } ?: emptyList()
         val overflow = files.size - (MAX_PENDING - 1)
         if (overflow > 0) {
             files.take(overflow).forEach { it.delete() }
         }
-        File(pendingDir, "crash-${System.currentTimeMillis()}.json").writeText(report)
+        return File(pendingDir, "crash-${System.currentTimeMillis()}.json").apply { writeText(report) }
     }
 
     private fun uploadPending() {
@@ -138,7 +164,7 @@ object Crash {
 
     private enum class UploadResult { OK, REJECTED, RETRY }
 
-    private fun upload(report: String): UploadResult {
+    private fun upload(report: String, fast: Boolean = false): UploadResult {
         val body = try {
             // 服务端契约：{"payload": <报告JSON对象>}（报告本体是 JSON 字符串）
             JSONObject().put("payload", JSONObject(report)).toString()
@@ -147,7 +173,7 @@ object Crash {
             return UploadResult.REJECTED
         }
         return try {
-            client.newCall(Request.Builder().url(endpoint).post(body).build())
+            (if (fast) clientFast else client).newCall(Request.Builder().url(endpoint).post(body).build())
                 .execute().use { resp ->
                     when {
                         // Success path logs too — "silently worked" is
@@ -172,5 +198,49 @@ object Crash {
             L.e(TAG, e) { "upload network error, keep pending" }
             UploadResult.RETRY
         }
+    }
+
+    // ---- ANR watchdog（实时上报第二路：进程不死的"崩溃"） ----
+
+    /** 遗言只读快照（不清空、不过崩溃门槛）：ANR 报告的面包屑时间线。 */
+    internal fun timelineSnapshot(): List<String> =
+        runCatching { kv.lastwordsSnapshot(kvDir, KV_NAME) ?: emptyList() }
+            .getOrDefault(emptyList())
+
+    /** watchdog 触发入口：组装报告 → 落 pending → 实时上传（短超时）。 */
+    internal fun uploadAnrReport(eventText: String) {
+        runCatching {
+            val timeline = timelineSnapshot()
+            val report = buildAnrReport(eventText, timeline).toString()
+            val f = savePending(report)
+            when (upload(report, fast = true)) {
+                UploadResult.OK, UploadResult.REJECTED -> f.delete()
+                UploadResult.RETRY -> {}
+            }
+            L.i(TAG) { "anr report uploaded (timeline=${timeline.size})" }
+        }.onFailure { L.e(TAG, it) { "anr report failed" } }
+    }
+
+    /** ANR 报告：crash_event = 触发现场（栈/主循环消息），timeline = 遗言快照。
+     *  服务端契约只要求 crash_event 非空；final_state 无原生快照通道，暂缺。 */
+    private fun buildAnrReport(eventText: String, timeline: List<String>): JSONObject {
+        val payload = JSONObject()
+        payload.put(
+            "crash_event",
+            JSONArray().put(JSONObject().put("seq", 0).put("text", eventText))
+        )
+        payload.put(
+            "timeline",
+            JSONArray().apply {
+                timeline.forEachIndexed { i, t -> put(JSONObject().put("seq", i).put("text", t)) }
+            }
+        )
+        payload.put(
+            "app",
+            JSONArray().apply {
+                appInfo().forEach { p -> put(JSONObject().put("key", p.key).put("value", p.value)) }
+            }
+        )
+        return payload
     }
 }

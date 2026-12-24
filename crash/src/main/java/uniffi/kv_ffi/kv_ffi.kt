@@ -744,6 +744,8 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -788,6 +790,8 @@ internal interface UniffiLib : Library {
     fun uniffi_kv_ffi_fn_method_rustkv_is_degraded(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     fun uniffi_kv_ffi_fn_method_rustkv_keys(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_kv_ffi_fn_method_rustkv_lastwords_snapshot(`ptr`: Pointer,`dir`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_kv_ffi_fn_method_rustkv_put_bytes(`ptr`: Pointer,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
@@ -929,6 +933,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_kv_ffi_checksum_method_rustkv_keys(
     ): Short
+    fun uniffi_kv_ffi_checksum_method_rustkv_lastwords_snapshot(
+    ): Short
     fun uniffi_kv_ffi_checksum_method_rustkv_put_bytes(
     ): Short
     fun uniffi_kv_ffi_checksum_method_rustkv_put_str(
@@ -984,6 +990,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_kv_ffi_checksum_method_rustkv_keys() != 49012.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kv_ffi_checksum_method_rustkv_lastwords_snapshot() != 46927.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_kv_ffi_checksum_method_rustkv_put_bytes() != 10251.toShort()) {
@@ -1408,6 +1417,14 @@ public interface RustKvInterface {
     
     fun `keys`(): List<kotlin.String>
     
+    /**
+     * 【进程存活场景】只读快照当前遗言内容：drain 非破坏读，不清空、
+     * 不过崩溃门槛（面包屑残留也照返回）。ANR watchdog 实时上报拼
+     * timeline 用——快照后真崩溃仍能带上完整面包屑，与 take_crash_report
+     * 的"清空"语义互不影响。
+     */
+    fun `lastwordsSnapshot`(`dir`: kotlin.String, `name`: kotlin.String): List<kotlin.String>?
+    
     fun `putBytes`(`key`: kotlin.String, `value`: kotlin.ByteArray): kotlin.Boolean
     
     /**
@@ -1653,6 +1670,24 @@ open class RustKv: Disposable, AutoCloseable, RustKvInterface {
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_kv_ffi_fn_method_rustkv_keys(
         it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 【进程存活场景】只读快照当前遗言内容：drain 非破坏读，不清空、
+     * 不过崩溃门槛（面包屑残留也照返回）。ANR watchdog 实时上报拼
+     * timeline 用——快照后真崩溃仍能带上完整面包屑，与 take_crash_report
+     * 的"清空"语义互不影响。
+     */override fun `lastwordsSnapshot`(`dir`: kotlin.String, `name`: kotlin.String): List<kotlin.String>? {
+            return FfiConverterOptionalSequenceString.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_kv_ffi_fn_method_rustkv_lastwords_snapshot(
+        it, FfiConverterString.lower(`dir`),FfiConverterString.lower(`name`),_status)
 }
     }
     )
@@ -1992,6 +2027,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalSequenceString: FfiConverterRustBuffer<List<kotlin.String>?> {
+    override fun read(buf: ByteBuffer): List<kotlin.String>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceString.read(buf)
+    }
+
+    override fun allocationSize(value: List<kotlin.String>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<kotlin.String>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceString.write(value, buf)
         }
     }
 }
