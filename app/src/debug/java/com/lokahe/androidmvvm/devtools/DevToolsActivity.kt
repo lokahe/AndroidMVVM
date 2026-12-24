@@ -78,14 +78,23 @@ private fun DevToolsScreen() {
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(onClick = { triggerTestJavaCrash() }) {
-                            Text(stringResource(R.string.crash_test_java))
+                        Button(
+                            modifier = Modifier.weight(1f),
+                            onClick = { triggerTestJavaCrash() }
+                        ) {
+                            Text(stringResource(R.string.crash_test_java), maxLines = 1)
                         }
-                        Button(onClick = { triggerTestCrash() }) {
-                            Text(stringResource(R.string.crash_test_native))
+                        Button(
+                            modifier = Modifier.weight(1f),
+                            onClick = { triggerTestCrash() }
+                        ) {
+                            Text(stringResource(R.string.crash_test_native), maxLines = 1)
                         }
-                        Button(onClick = { triggerTestAnr() }) {
-                            Text(stringResource(R.string.crash_test_anr))
+                        Button(
+                            modifier = Modifier.weight(1f),
+                            onClick = { triggerTestAnr() }
+                        ) {
+                            Text(stringResource(R.string.crash_test_anr), maxLines = 1)
                         }
                     }
                 }
@@ -110,23 +119,25 @@ private fun triggerTestCrash() {
 }
 
 /**
- * Java-crash variant: same breadcrumb stamping, then a real uncaught
- * exception. The Crash facade's UncaughtExceptionHandler writes the FATAL
- * stack (with this call site's file:line) into the ring before forwarding
- * to the system handler — this is the channel that surfaces full stacks in
- * admin, which the native path cannot (no unwind window inside a signal).
+ * Java-crash variant with no system relaunch: same breadcrumb stamping, then
+ * Crash.debugJavaCrash writes the FATAL stack + uploads in real time and
+ * self-kills without notifying AMS — the task vanishes to the launcher and
+ * the system does not restart it, so the realtime upload can be verified in
+ * admin with zero interference (no relaunch flush path possible).
  */
 private fun triggerTestJavaCrash() {
     val stamp = java.time.LocalTime.now().withNano(0)
     Crash.store.putStr("debug_marker", "ui-java-crash-test@$stamp")
     Crash.store.appendLastwords("UI Java crash test requested at $stamp")
-    throw IllegalStateException("java crash test @ $stamp")
+    Crash.debugJavaCrash(IllegalStateException("java crash test @ $stamp"))
 }
 
-// 主线程睡 6s：watchdog 4s 命中实时上报，系统 5s 弹 ANR 框（点 Wait 恢复）
+// 主线程睡 15s：watchdog 4s 命中实时上报；系统 input ANR 5s 触发、
+// trace dump 完（约 1~3s）后弹"无响应"框——主线程 6s 就醒的话弹窗会被
+// 系统取消（app 已恢复），所以睡久一点保证弹窗出现。点 Wait 等 15s 睡醒恢复。
 private fun triggerTestAnr() {
     val stamp = java.time.LocalTime.now().withNano(0)
     Crash.store.putStr("debug_marker", "ui-anr-test@$stamp")
-    Crash.store.appendLastwords("UI ANR test requested at $stamp (main thread sleeps 6s)")
-    Thread.sleep(6000)
+    Crash.store.appendLastwords("UI ANR test requested at $stamp (main thread sleeps 15s)")
+    Thread.sleep(15000)
 }

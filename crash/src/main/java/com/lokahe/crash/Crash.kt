@@ -2,6 +2,7 @@ package com.lokahe.crash
 
 import android.content.Context
 import android.os.Build
+import android.os.Process
 import android.util.Log
 import com.lokahe.log.L
 import okhttp3.MediaType.Companion.toMediaType
@@ -92,15 +93,29 @@ object Crash {
     private fun installJavaCrashHandler() {
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
-            runCatching {
-                val text = "FATAL ${t.name}\n${Log.getStackTraceString(e)}"
-                Crash.store.appendLastwords(text.take(4000))
-            }
-            // 实时上报：此刻进程还活着，趁死前把报告拼出来直接传。
-            // 失败落 pending，下次启动兜底（用户崩完可能再也不回来）。
-            runCatching { realtimeReport() }
+            writeFatalAndReport(t, e)
             prev?.uncaughtException(t, e)
         }
+    }
+
+    /** FATAL 栈进遗言 + 实时上报（趁进程还活着传出；失败落 pending 兜底）。 */
+    private fun writeFatalAndReport(t: Thread, e: Throwable) {
+        runCatching {
+            Crash.store.appendLastwords("FATAL ${t.name}\n${Log.getStackTraceString(e)}".take(4000))
+        }
+        runCatching { realtimeReport() }
+    }
+
+    /**
+     * 【仅 debug 测试】Java 崩溃的无干扰验证路径：FATAL + 实时上报与真实
+     * uncaught handler 完全同码，但不转发系统 handler——AMS 收不到 crash
+     * 通知就不会拉起/弹"已停止"框，前台任务直接消失回桌面，便于在 admin
+     * 里单独验证实时上报。系统转发尾巴不在此覆盖范围，生产路径不受影响。
+     */
+    fun debugJavaCrash(e: Throwable) {
+        writeFatalAndReport(Thread.currentThread(), e)
+        Process.killProcess(Process.myPid())
+        System.exit(10)
     }
 
     /** 拼当前遗言（含刚写入的 FATAL）→ 落 pending → 立即上传，成功即删文件。 */
