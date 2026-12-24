@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Refresh
@@ -31,6 +33,7 @@ import androidx.compose.ui.Alignment.Companion.CenterVertically
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
@@ -39,10 +42,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lokahe.androidmvvm.BuildConfig
 import com.lokahe.androidmvvm.R
 import com.lokahe.androidmvvm.UserHeaderOption
+import com.lokahe.androidmvvm.devtools.startDevTools
 import com.lokahe.androidmvvm.ui.widget.MainScaffold
 import com.lokahe.androidmvvm.ui.widget.UserHeader
 import com.lokahe.androidmvvm.viewmodels.AccountViewModel
-import com.lokahe.crash.Crash
 import com.lokahe.domain.model.SessionInfo
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -60,7 +63,7 @@ fun AccountScreen(id: String? = null) {
     val sessions by viewModel.sessions.collectAsState()
     var showUsernameEditor by remember { mutableStateOf(false) }
     var showDisplayNameEditor by remember { mutableStateOf(false) }
-    var showCrashConfirm by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { viewModel.refresh() }
     MainScaffold(
@@ -172,19 +175,20 @@ fun AccountScreen(id: String? = null) {
                     SectionCard(title = stringResource(R.string.section_debug)) {
                         Row(
                             modifier = Modifier.fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                                .clickable { startDevTools(context) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = CenterVertically
                         ) {
                             Text(
-                                modifier = Modifier.weight(1f),
-                                text = stringResource(R.string.crash_test_desc),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = stringResource(R.string.dev_tools),
+                                style = MaterialTheme.typography.bodyLarge
                             )
-                            TextButton(onClick = { showCrashConfirm = true }) {
-                                Text(text = stringResource(R.string.crash_test))
-                            }
+                            Icon(
+                                imageVector = Icons.Filled.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -215,63 +219,6 @@ fun AccountScreen(id: String? = null) {
             }
         )
     }
-    if (showCrashConfirm) {
-        AlertDialog(
-            onDismissRequest = { showCrashConfirm = false },
-            title = { Text(text = stringResource(R.string.crash_test)) },
-            text = { Text(text = stringResource(R.string.crash_test_confirm)) },
-            confirmButton = {
-                Row {
-                    TextButton(onClick = {
-                        showCrashConfirm = false
-                        triggerTestJavaCrash()
-                    }) {
-                        Text(stringResource(R.string.crash_test_java))
-                    }
-                    TextButton(onClick = {
-                        showCrashConfirm = false
-                        triggerTestCrash()
-                    }) {
-                        Text(stringResource(R.string.crash_test_native))
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCrashConfirm = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
-        )
-    }
-}
-
-/**
- * Same flow as DebugCrashReceiver (adb): breadcrumb KV + lastwords line, then
- * a deliberate SIGSEGV. The process dies here by design; the recovered report
- * uploads on the next launch.
- */
-private fun triggerTestCrash() {
-    // Stamp each tap: rustkv reports carry no timestamp, so identical test
-    // crashes produce the same fingerprint and the server dedups them away
-    // (200, no new admin row). A unique marker makes every tap visible.
-    val stamp = java.time.LocalTime.now().withNano(0)
-    Crash.store.putStr("debug_marker", "ui-crash-test@$stamp")
-    Crash.store.appendLastwords("UI crash test requested at $stamp")
-    Crash.store.debugCrash()
-}
-
-/**
- * Java-crash variant: same breadcrumb stamping, then a real uncaught
- * exception. The Crash facade's UncaughtExceptionHandler writes the FATAL
- * stack (with this call site's file:line) into the ring before forwarding
- * to the system handler — this is the channel that surfaces full stacks in
- * admin, which the native path cannot (no unwind window inside a signal).
- */
-private fun triggerTestJavaCrash() {
-    val stamp = java.time.LocalTime.now().withNano(0)
-    Crash.store.putStr("debug_marker", "ui-java-crash-test@$stamp")
-    Crash.store.appendLastwords("UI Java crash test requested at $stamp")
-    throw IllegalStateException("java crash test @ $stamp")
 }
 
 @Composable

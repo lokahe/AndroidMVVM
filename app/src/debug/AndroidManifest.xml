@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 仅 debug 构建合并：adb 触发崩溃的调试入口，release 构建无此 receiver -->
+<!-- 仅 debug 变体参与合并：开发者工具 Activity -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
     <application>
-        <receiver
-            android:name=".DebugCrashReceiver"
-            android:exported="true" />
+        <activity
+            android:name="com.lokahe.androidmvvm.devtools.DevToolsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AndroidMVVM" />
     </application>
+
 </manifest>

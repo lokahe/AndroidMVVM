@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 仅 debug 变体打包：开发者工具页文案（main 里不占 release 体积） -->
+<resources>
+    <string name="crash_test">Crash test (rustkv)</string>
+    <string name="crash_test_desc">Deliberately kills the process (Java exception or native SIGSEGV) or freezes the main thread 6s (ANR, reported in real time) to test the reporting pipeline.</string>
+    <string name="crash_test_java">Java crash</string>
+    <string name="crash_test_native">Native crash</string>
+    <string name="crash_test_anr">ANR</string>
+</resources>
