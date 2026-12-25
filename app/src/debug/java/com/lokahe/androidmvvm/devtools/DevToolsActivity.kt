@@ -1,7 +1,10 @@
 package com.lokahe.androidmvvm.devtools
 
+import android.app.Activity
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -25,6 +28,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.lokahe.androidmvvm.R
@@ -54,6 +58,7 @@ class DevToolsActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DevToolsScreen() {
+    val context = LocalContext.current
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.dev_tools)) }) }
     ) { padding ->
@@ -80,7 +85,7 @@ private fun DevToolsScreen() {
                     ) {
                         Button(
                             modifier = Modifier.weight(1f),
-                            onClick = { triggerTestJavaCrash() }
+                            onClick = { triggerTestJavaCrash(context as Activity) }
                         ) {
                             Text(stringResource(R.string.crash_test_java), maxLines = 1)
                         }
@@ -119,17 +124,21 @@ private fun triggerTestCrash() {
 }
 
 /**
- * Java-crash variant with no system relaunch: same breadcrumb stamping, then
- * Crash.debugJavaCrash writes the FATAL stack + uploads in real time and
- * self-kills without notifying AMS — the task vanishes to the launcher and
- * the system does not restart it, so the realtime upload can be verified in
- * admin with zero interference (no relaunch flush path possible).
+ * Java-crash variant with no relaunch: realtime upload first (process still
+ * foreground, fastest + safest window), then remove the task via
+ * finishAffinity and self-kill 800ms later. The system restarts ANY
+ * unexpected process death while a restorable task is on screen — crash
+ * notification or not — so the task must be gone before the process dies.
+ * Result: page closes to the launcher and stays dead; the admin record is
+ * the isolated realtime-upload proof.
  */
-private fun triggerTestJavaCrash() {
+private fun triggerTestJavaCrash(activity: Activity) {
     val stamp = java.time.LocalTime.now().withNano(0)
     Crash.store.putStr("debug_marker", "ui-java-crash-test@$stamp")
     Crash.store.appendLastwords("UI Java crash test requested at $stamp")
-    Crash.debugJavaCrash(IllegalStateException("java crash test @ $stamp"))
+    Crash.debugJavaCrashReport(IllegalStateException("java crash test @ $stamp"))
+    activity.finishAffinity()
+    Handler(Looper.getMainLooper()).postDelayed({ Crash.debugSelfKill() }, 800)
 }
 
 // 主线程睡 15s：watchdog 4s 命中实时上报；系统 input ANR 5s 触发、

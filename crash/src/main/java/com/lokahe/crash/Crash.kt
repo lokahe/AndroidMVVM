@@ -107,13 +107,20 @@ object Crash {
     }
 
     /**
-     * 【仅 debug 测试】Java 崩溃的无干扰验证路径：FATAL + 实时上报与真实
-     * uncaught handler 完全同码，但不转发系统 handler——AMS 收不到 crash
-     * 通知就不会拉起/弹"已停止"框，前台任务直接消失回桌面，便于在 admin
-     * 里单独验证实时上报。系统转发尾巴不在此覆盖范围，生产路径不受影响。
+     * 【仅 debug 测试】Java 崩溃实时上报（不杀进程）：FATAL + 实时上报与
+     * 真实 uncaught handler 同码。系统对"进程意外死亡"的拉起不看 crash
+     * 通知——死亡瞬间屏幕上还有可恢复的任务就一律重启，所以调用方必须先
+     * finishAffinity 摘掉任务再杀进程（延迟），杀进程交给 [debugSelfKill]。
      */
-    fun debugJavaCrash(e: Throwable) {
+    fun debugJavaCrashReport(e: Throwable) {
         writeFatalAndReport(Thread.currentThread(), e)
+    }
+
+    /**
+     * 【仅 debug 测试】无通知自杀：不走系统 handler → 不弹"已停止"框。
+     * 必须在任务移除（finishAffinity 完成后）调用，否则会因可见任务被拉起。
+     */
+    fun debugSelfKill() {
         Process.killProcess(Process.myPid())
         System.exit(10)
     }
