@@ -1,11 +1,10 @@
 package com.lokahe.androidmvvm.devtools
 
-import android.app.Activity
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -28,11 +27,10 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.lokahe.androidmvvm.R
-import com.lokahe.crash.Crash
+import com.lokahe.androidmvvm.ui.activites.MainActivity
 
 /**
  * 开发者工具页（仅 debug 变体参与编译：代码与 manifest 都在 src/debug，
@@ -41,6 +39,13 @@ import com.lokahe.crash.Crash
 class DevToolsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 以独立空任务栈启动（见 startDevTools），正常返回时手动切回 MainActivity。
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                startActivity(Intent(this@DevToolsActivity, MainActivity::class.java))
+                finish()
+            }
+        })
         setContent {
             val scheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (isSystemInDarkTheme()) dynamicDarkColorScheme(this)
@@ -58,7 +63,6 @@ class DevToolsActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DevToolsScreen() {
-    val context = LocalContext.current
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.dev_tools)) }) }
     ) { padding ->
@@ -85,19 +89,19 @@ private fun DevToolsScreen() {
                     ) {
                         Button(
                             modifier = Modifier.weight(1f),
-                            onClick = { triggerTestJavaCrash(context as Activity) }
+                            onClick = { ExceptionTriggers.javaCrash() }
                         ) {
                             Text(stringResource(R.string.crash_test_java), maxLines = 1)
                         }
                         Button(
                             modifier = Modifier.weight(1f),
-                            onClick = { triggerTestCrash() }
+                            onClick = { ExceptionTriggers.nativeCrash() }
                         ) {
                             Text(stringResource(R.string.crash_test_native), maxLines = 1)
                         }
                         Button(
                             modifier = Modifier.weight(1f),
-                            onClick = { triggerTestAnr() }
+                            onClick = { ExceptionTriggers.anr() }
                         ) {
                             Text(stringResource(R.string.crash_test_anr), maxLines = 1)
                         }
@@ -106,47 +110,4 @@ private fun DevToolsScreen() {
             }
         }
     }
-}
-
-/**
- * Same flow as DebugCrashReceiver (adb): breadcrumb KV + lastwords line, then
- * a deliberate SIGSEGV. The process dies here by design; the recovered report
- * uploads on the next launch.
- */
-private fun triggerTestCrash() {
-    // Stamp each tap: rustkv reports carry no timestamp, so identical test
-    // crashes produce the same fingerprint and the server dedups them away
-    // (200, no new admin row). A unique marker makes every tap visible.
-    val stamp = java.time.LocalTime.now().withNano(0)
-    Crash.store.putStr("debug_marker", "ui-crash-test@$stamp")
-    Crash.store.appendLastwords("UI crash test requested at $stamp")
-    Crash.store.debugCrash()
-}
-
-/**
- * Java-crash variant with no relaunch: realtime upload first (process still
- * foreground, fastest + safest window), then remove the task via
- * finishAffinity and self-kill 800ms later. The system restarts ANY
- * unexpected process death while a restorable task is on screen — crash
- * notification or not — so the task must be gone before the process dies.
- * Result: page closes to the launcher and stays dead; the admin record is
- * the isolated realtime-upload proof.
- */
-private fun triggerTestJavaCrash(activity: Activity) {
-    val stamp = java.time.LocalTime.now().withNano(0)
-    Crash.store.putStr("debug_marker", "ui-java-crash-test@$stamp")
-    Crash.store.appendLastwords("UI Java crash test requested at $stamp")
-    Crash.debugJavaCrashReport(IllegalStateException("java crash test @ $stamp"))
-    activity.finishAffinity()
-    Handler(Looper.getMainLooper()).postDelayed({ Crash.debugSelfKill() }, 800)
-}
-
-// 主线程睡 15s：watchdog 4s 命中实时上报；系统 input ANR 5s 触发、
-// trace dump 完（约 1~3s）后弹"无响应"框——主线程 6s 就醒的话弹窗会被
-// 系统取消（app 已恢复），所以睡久一点保证弹窗出现。点 Wait 等 15s 睡醒恢复。
-private fun triggerTestAnr() {
-    val stamp = java.time.LocalTime.now().withNano(0)
-    Crash.store.putStr("debug_marker", "ui-anr-test@$stamp")
-    Crash.store.appendLastwords("UI ANR test requested at $stamp (main thread sleeps 15s)")
-    Thread.sleep(15000)
 }

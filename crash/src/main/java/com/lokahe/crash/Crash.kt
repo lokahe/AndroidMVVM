@@ -2,13 +2,14 @@ package com.lokahe.crash
 
 import android.content.Context
 import android.os.Build
-import android.os.Process
 import android.util.Log
 import com.lokahe.log.L
+import com.lokahe.log.LogLevel
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.logging.HttpLoggingInterceptor
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -42,6 +43,9 @@ object Crash {
     private const val KV_NAME = "app"
     private const val MAX_PENDING = 10
 
+    /** 崩溃线程在转交系统默认处理前，限时等待后台上传完成（< 5s 输入 ANR 阈值）。 */
+    private const val REALTIME_WAIT_MS = 3000L
+
     private lateinit var kv: RustKv
     private lateinit var pendingDir: File
     private lateinit var kvDir: String
@@ -52,17 +56,27 @@ object Crash {
     val store: RustKv get() = kv
 
     private val io = Executors.newSingleThreadExecutor()
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .build()
+    private val client = buildClient(10, 15)
 
     // 实时上报专用：崩溃/ANR 场景进程濒死或主线程堵死，不值得等满 25s——
-    // 10s 内传不出去就落 pending，下次启动兜底。
-    private val clientFast = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(5, TimeUnit.SECONDS)
-        .build()
+    // 限时内传不出去就落 pending，下次启动兜底。
+    private val clientFast = buildClient(5, 5)
+
+    private fun buildClient(connectSeconds: Long, readSeconds: Long): OkHttpClient =
+        OkHttpClient.Builder()
+            .connectTimeout(connectSeconds, TimeUnit.SECONDS)
+            .readTimeout(readSeconds, TimeUnit.SECONDS)
+            .apply {
+                // 调试构建打印完整 HTTP 报文（与 :http 默认 BODY 对齐）；release
+                // 默认 WARN 级别不加拦截器，避免上报体（遗言/包信息）进 logcat。
+                if (L.isLoggable(LogLevel.DEBUG)) {
+                    addInterceptor(
+                        HttpLoggingInterceptor { message -> L.d("OkHttp") { message } }
+                            .apply { level = HttpLoggingInterceptor.Level.BODY }
+                    )
+                }
+            }
+            .build()
 
     /**
      * 安装遗言区 + 恢复上次崩溃报告。幂等（重复调用只警告不崩）。
@@ -102,32 +116,33 @@ object Crash {
     private fun writeFatalAndReport(t: Thread, e: Throwable) {
         runCatching {
             Crash.store.appendLastwords("FATAL ${t.name}\n${Log.getStackTraceString(e)}".take(4000))
+        }.onFailure { L.e(TAG, it) { "append FATAL lastwords failed" } }
+        // 上报必须在后台线程做：崩溃线程通常是 main，直接 execute() 会抛
+        // NetworkOnMainThreadException 被静默吞掉（debug 按钮曾经永远传不出）。
+        // 崩溃线程限时等待，等不到就留着 pending 由下次启动 recoverAndFlush 兜底。
+        val upload = Thread({
+            runCatching { realtimeReport() }
+                .onFailure { L.e(TAG, it) { "realtime crash report failed" } }
+        }, "crash-upload").apply { isDaemon = true }
+        upload.start()
+        try {
+            upload.join(REALTIME_WAIT_MS)
+        } catch (_: InterruptedException) {
+            // 保持既有中断状态，继续转交系统默认处理
+            Thread.currentThread().interrupt()
         }
-        runCatching { realtimeReport() }
-    }
-
-    /**
-     * 【仅 debug 测试】Java 崩溃实时上报（不杀进程）：FATAL + 实时上报与
-     * 真实 uncaught handler 同码。系统对"进程意外死亡"的拉起不看 crash
-     * 通知——死亡瞬间屏幕上还有可恢复的任务就一律重启，所以调用方必须先
-     * finishAffinity 摘掉任务再杀进程（延迟），杀进程交给 [debugSelfKill]。
-     */
-    fun debugJavaCrashReport(e: Throwable) {
-        writeFatalAndReport(Thread.currentThread(), e)
-    }
-
-    /**
-     * 【仅 debug 测试】无通知自杀：不走系统 handler → 不弹"已停止"框。
-     * 必须在任务移除（finishAffinity 完成后）调用，否则会因可见任务被拉起。
-     */
-    fun debugSelfKill() {
-        Process.killProcess(Process.myPid())
-        System.exit(10)
+        if (upload.isAlive) {
+            L.w(TAG) { "realtime crash report timed out (${REALTIME_WAIT_MS}ms), pending kept" }
+        }
     }
 
     /** 拼当前遗言（含刚写入的 FATAL）→ 落 pending → 立即上传，成功即删文件。 */
     private fun realtimeReport() {
-        val report = kv.takeCrashReport(kvDir, KV_NAME, appInfo()) ?: return
+        val report = kv.takeCrashReport(kvDir, KV_NAME, appInfo())
+        if (report == null) {
+            L.w(TAG) { "realtime report skipped: no crash report in lastwords" }
+            return
+        }
         val f = savePending(report)
         when (upload(report, fast = true)) {
             UploadResult.OK, UploadResult.REJECTED -> f.delete()
@@ -236,10 +251,18 @@ object Crash {
             val report = buildAnrReport(eventText, timeline).toString()
             val f = savePending(report)
             when (upload(report, fast = true)) {
-                UploadResult.OK, UploadResult.REJECTED -> f.delete()
-                UploadResult.RETRY -> {}
+                UploadResult.OK -> {
+                    f.delete()
+                    L.i(TAG) { "anr report uploaded (timeline=${timeline.size})" }
+                }
+                UploadResult.REJECTED -> {
+                    f.delete()
+                    L.w(TAG) { "anr report rejected (400), dropped (timeline=${timeline.size})" }
+                }
+                UploadResult.RETRY -> {
+                    L.w(TAG) { "anr report pending for next launch (timeline=${timeline.size})" }
+                }
             }
-            L.i(TAG) { "anr report uploaded (timeline=${timeline.size})" }
         }.onFailure { L.e(TAG, it) { "anr report failed" } }
     }
 

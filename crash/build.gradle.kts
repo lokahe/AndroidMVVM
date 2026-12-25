@@ -36,6 +36,9 @@ dependencies {
     // 上报走平台网络栈（OkHttp 与宿主 app 同版本目录）
     implementation(libs.okhttp)
 
+    // 调试构建 HTTP 报文日志（与 :http 同款拦截器）
+    implementation(libs.logging.interceptor)
+
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation("androidx.test:runner:1.6.2")
 }
