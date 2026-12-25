@@ -1,10 +1,12 @@
 package com.lokahe.androidmvvm.viewmodels
 
 import android.content.Context
+import android.net.Uri
 import android.webkit.CookieManager
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.viewModelScope
+import com.lokahe.androidmvvm.AppDialog
 import com.lokahe.androidmvvm.R
 import com.lokahe.androidmvvm.data.local.UserManager
 import com.lokahe.androidmvvm.emptyNull
@@ -52,6 +54,32 @@ class MainViewModel @Inject constructor(
     /** True while the flow is waiting for the emailed code (drives the UI step). */
     private val _entryCodeSent = MutableStateFlow(false)
     val entryCodeSent: StateFlow<Boolean> = _entryCodeSent
+
+    /** 邮件 /link 中转页带来的验证码（rovortex://{purpose}?code=…），待 SignInDialog 消费。 */
+    private val _entryDeepLinkCode = MutableStateFlow<String?>(null)
+    val entryDeepLinkCode: StateFlow<String?> = _entryDeepLinkCode
+
+    /**
+     * 邮件 App 按钮走 https 中转页再跳 rovortex:// 唤起本 App。
+     * entry 码步开着（用户刚在 App 里请求过码）→ 回填码自动确认；
+     * 否则（冷启动/流程未开始）→ 打开登录框让用户从邮箱步骤继续。
+     */
+    fun onDeepLink(uri: Uri?) {
+        if (uri?.scheme != "rovortex") return
+        val code = uri.getQueryParameter("code") ?: return
+        // 只记长度不记内容：码是活凭据，不进日志。
+        L.i("DeepLink") { "purpose=${uri.host}, code length=${code.length}" }
+        if (_entryCodeSent.value) {
+            _entryDeepLinkCode.value = code
+        } else {
+            showDialog(AppDialog.SignIn)
+        }
+    }
+
+    /** SignInDialog 消费完深链码后清掉，避免重复触发。 */
+    fun consumeEntryDeepLinkCode() {
+        _entryDeepLinkCode.value = null
+    }
 
     private fun autoSignIn() {
         viewModelScope.launch {

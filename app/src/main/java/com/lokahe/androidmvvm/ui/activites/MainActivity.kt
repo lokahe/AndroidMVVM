@@ -99,6 +99,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         L.d("MainActivity") { "onCreate: ${intent.data}" }
+        viewModel.onDeepLink(intent.data)
+    }
+
+    // singleTask：邮件 /link 唤起复用现有实例（保住 entryCodeSent 状态走自动回填）。
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        viewModel.onDeepLink(intent.data)
     }
 }
 

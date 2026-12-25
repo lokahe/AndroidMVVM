@@ -17,6 +17,7 @@
         <activity
             android:name=".ui.activites.MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -32,6 +33,8 @@
                 <data
                     android:host="androidmvvm"
                     android:scheme="lokahe" />
+                <!-- 邮件 /link 中转页跳 rovortex://{signup,entry,password-reset}?code=… -->
+                <data android:scheme="rovortex" />
             </intent-filter>
         </activity>
         <activity android:name=".ui.activites.SettingsActivity" />

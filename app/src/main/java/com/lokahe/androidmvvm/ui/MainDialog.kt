@@ -147,6 +147,17 @@ fun SignInDialog() {
     val codeSent by viewModel.entryCodeSent.collectAsState()
     var code by remember { mutableStateOf("") }
 
+    // 邮件 /link 中转页唤起：码步开着时自动回填并直接确认（与手动按「确认」同路径）。
+    val deepLinkCode by viewModel.entryDeepLinkCode.collectAsState()
+    LaunchedEffect(deepLinkCode) {
+        val prefill = deepLinkCode ?: return@LaunchedEffect
+        if (codeSent) {
+            code = prefill
+            viewModel.confirmEntryCode(prefill)
+        }
+        viewModel.consumeEntryDeepLinkCode()
+    }
+
     val emailValid = EMAIL_ADDRESS.matcher(email).matches()
     val passwordValid = password.isEmpty() || password.length in 8..128
     val canSubmit = if (codeSent) code.length == 6 else emailValid && passwordValid
