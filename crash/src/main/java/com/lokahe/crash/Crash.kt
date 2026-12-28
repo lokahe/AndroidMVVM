@@ -144,6 +144,7 @@ object Crash {
             return
         }
         val f = savePending(report)
+        L.i(TAG) { "realtime crash report (${report.length}b), uploading" }
         when (upload(report, fast = true)) {
             UploadResult.OK, UploadResult.REJECTED -> f.delete()
             UploadResult.RETRY -> {}
@@ -243,6 +244,12 @@ object Crash {
     internal fun timelineSnapshot(): List<String> =
         runCatching { kv.lastwordsSnapshot(kvDir, KV_NAME) ?: emptyList() }
             .getOrDefault(emptyList())
+
+    /** 追加一条遗言面包屑；Crash.init 之前或写入失败时静默跳过。 */
+    internal fun appendBreadcrumb(line: String) {
+        if (!this::kv.isInitialized) return
+        runCatching { kv.appendLastwords(line) }
+    }
 
     /** watchdog 触发入口：组装报告 → 落 pending → 实时上传（短超时）。 */
     internal fun uploadAnrReport(eventText: String) {

@@ -7,7 +7,9 @@ import androidx.appcompat.app.AppCompatActivity
 import com.lokahe.log.L
 import com.lokahe.log.LogConfig
 import com.lokahe.log.LogLevel
+import com.lokahe.log.LogcatSink
 import com.lokahe.crash.Crash
+import com.lokahe.crash.CrashSink
 import dagger.hilt.android.HiltAndroidApp
 import java.lang.ref.WeakReference
 import android.os.Build.VERSION.SDK_INT as API
@@ -49,7 +51,8 @@ class MyApplication : Application() {
         // Init unified logging (:log): DEBUG in debug builds, WARN+ in release
         L.init(
             LogConfig(
-                minLevel = if (BuildConfig.DEBUG) LogLevel.DEBUG else LogLevel.WARN
+                minLevel = if (BuildConfig.DEBUG) LogLevel.DEBUG else LogLevel.WARN,
+                sinks = listOf(LogcatSink(), CrashSink())
             )
         )
 
