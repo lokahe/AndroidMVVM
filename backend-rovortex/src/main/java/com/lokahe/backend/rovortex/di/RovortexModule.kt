@@ -3,6 +3,7 @@ package com.lokahe.backend.rovortex.di
 import com.lokahe.backend.rovortex.Api
 import com.lokahe.backend.rovortex.ApiService
 import com.lokahe.backend.rovortex.RovortexRepository
+import com.lokahe.crash.Crash
 import com.lokahe.domain.repository.AuthRepository
 import com.lokahe.domain.repository.UserRepository
 import com.lokahe.http.HttpConfig
@@ -31,7 +32,8 @@ object RovortexProvidesModule {
     fun provideHttpConfig(): HttpConfig {
         return HttpConfig(
             baseUrl = Api.BASE_URL,
-            defaultHeaders = mapOf("X-Client-Platform" to "app")
+            defaultHeaders = mapOf("X-Client-Platform" to "app"),
+            interceptors = listOf(Crash.httpBreadcrumbInterceptor)
         )
     }
 

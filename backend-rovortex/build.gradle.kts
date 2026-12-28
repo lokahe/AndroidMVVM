@@ -59,6 +59,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
 
     implementation(project(":log"))
+    // 崩溃面包屑拦截器（Crash.httpBreadcrumbInterceptor）
+    implementation(project(":crash"))
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.android.compiler)

@@ -1,10 +1,14 @@
 package com.lokahe.crash
 
+import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import com.lokahe.log.L
 import com.lokahe.log.LogLevel
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -51,6 +55,10 @@ object Crash {
     private lateinit var kvDir: String
     private var endpoint: String = ""
     private lateinit var appContext: Context
+    private var config: CrashConfig = CrashConfig()
+
+    /** 串行化 Kotlin 侧所有遗言写入（kv-lastwords 不保证多写者并发安全）。 */
+    private val breadcrumbLock = Any()
 
     /** 业务状态 KV（init 之后可用；面包屑自动联动崩溃时间线）。 */
     val store: RustKv get() = kv
@@ -78,12 +86,16 @@ object Crash {
             }
             .build()
 
+    /** 给 :http 的 OkHttpClient 注册的请求轨迹拦截器（开关关闭时仅透传）。 */
+    val httpBreadcrumbInterceptor: Interceptor = CrashHttpBreadcrumbInterceptor()
+
     /**
      * 安装遗言区 + 恢复上次崩溃报告。幂等（重复调用只警告不崩）。
      * 主线程同步开销 ≈ 两次 mmap open（毫秒级）；恢复与上报在后台线程。
      */
-    fun init(context: Context, endpoint: String) {
+    fun init(context: Context, endpoint: String, config: CrashConfig = CrashConfig()) {
         check(!this::kv.isInitialized) { "Crash.init called twice" }
+        this.config = config
         appContext = context.applicationContext
         this.endpoint = endpoint
         kvDir = File(context.filesDir, KV_SUBDIR).apply { mkdirs() }.absolutePath
@@ -91,9 +103,39 @@ object Crash {
         val installed = kv.installCrashLastwords(kvDir, KV_NAME, 0u)
         pendingDir = File(context.filesDir, "crash-pending").apply { mkdirs() }
         installJavaCrashHandler()
+        if (config.activityBreadcrumbs) registerActivityBreadcrumbs()
         L.i(TAG) { "rustkv lastwords installed=$installed degraded=${kv.isDegraded()}" }
         io.execute { recoverAndFlush() }
     }
+
+    private fun registerActivityBreadcrumbs() {
+        val app = appContext as? Application ?: return
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) =
+                recordActivity("create", activity)
+
+            override fun onActivityResumed(activity: Activity) =
+                recordActivity("resume", activity)
+
+            override fun onActivityPaused(activity: Activity) =
+                recordActivity("pause", activity)
+
+            override fun onActivityDestroyed(activity: Activity) =
+                recordActivity("destroy", activity)
+
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        })
+    }
+
+    private fun recordActivity(event: String, activity: Activity) {
+        val name = activity.javaClass.simpleName.ifEmpty { activity.javaClass.name }
+        appendBreadcrumb("ACT $event $name")
+    }
+
+    internal val httpBreadcrumbsEnabled: Boolean
+        get() = this::kv.isInitialized && config.httpBreadcrumbs
 
     /** 启动主线程 ANR watchdog（4s 心跳抢在系统 5s 判定前实时上报）。幂等。 */
     fun startAnrWatchdog() = AnrWatchdog.start()
@@ -115,7 +157,9 @@ object Crash {
     /** FATAL 栈进遗言 + 实时上报（趁进程还活着传出；失败落 pending 兜底）。 */
     private fun writeFatalAndReport(t: Thread, e: Throwable) {
         runCatching {
-            Crash.store.appendLastwords("FATAL ${t.name}\n${Log.getStackTraceString(e)}".take(4000))
+            synchronized(breadcrumbLock) {
+                Crash.store.appendLastwords("FATAL ${t.name}\n${Log.getStackTraceString(e)}".take(4000))
+            }
         }.onFailure { L.e(TAG, it) { "append FATAL lastwords failed" } }
         // 上报必须在后台线程做：崩溃线程通常是 main，直接 execute() 会抛
         // NetworkOnMainThreadException 被静默吞掉（debug 按钮曾经永远传不出）。
@@ -248,7 +292,9 @@ object Crash {
     /** 追加一条遗言面包屑；Crash.init 之前或写入失败时静默跳过。 */
     internal fun appendBreadcrumb(line: String) {
         if (!this::kv.isInitialized) return
-        runCatching { kv.appendLastwords(line) }
+        synchronized(breadcrumbLock) {
+            runCatching { kv.appendLastwords(line) }
+        }
     }
 
     /** watchdog 触发入口：组装报告 → 落 pending → 实时上传（短超时）。 */

@@ -39,6 +39,7 @@ object HttpModule {
             .connectTimeout(config.connectTimeoutSeconds, TimeUnit.SECONDS)
             .readTimeout(config.readTimeoutSeconds, TimeUnit.SECONDS)
             .writeTimeout(config.writeTimeoutSeconds, TimeUnit.SECONDS)
+        config.interceptors.forEach { builder.addInterceptor(it) }
         if (config.defaultHeaders.isNotEmpty()) {
             builder.addInterceptor { chain ->
                 val request = chain.request().newBuilder().apply {
