@@ -57,6 +57,10 @@ dependencies {
     api(project(":http"))
 
     implementation(libs.kotlinx.coroutines.core)
+    // 远程配置：前台 SSE 订阅（okhttp-sse）+ 进程级前后台回调（lifecycle-process）+ 离线缓存
+    implementation(libs.okhttp.sse)
+    implementation(libs.androidx.lifecycle.process)
+    implementation(libs.androidx.datastore.preferences)
 
     implementation(project(":log"))
     // 崩溃面包屑拦截器（Crash.httpBreadcrumbInterceptor）

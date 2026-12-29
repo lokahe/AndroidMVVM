@@ -6,4 +6,8 @@
     <string name="crash_test_java">Java crash</string>
     <string name="crash_test_native">Native crash</string>
     <string name="crash_test_anr">ANR</string>
+    <string name="remote_config_test">Remote config (rovortex)</string>
+    <string name="remote_config_test_desc">Snapshot from GET /api/config (platform=android): foreground SSE push (revision-only) + ETag pull; app.log_level is hot-applied to the unified logger. Admin edits take effect within seconds while foregrounded.</string>
+    <string name="remote_config_fetch">Force fetch</string>
+    <string name="remote_config_none">No entries yet (r0 or offline — cached snapshot shown if any)</string>
 </resources>

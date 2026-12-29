@@ -13,6 +13,7 @@ import com.lokahe.backend.rovortex.model.PasswordResetRequest
 import com.lokahe.backend.rovortex.model.ProfilePatch
 import com.lokahe.backend.rovortex.model.RefreshRequest
 import com.lokahe.backend.rovortex.model.RegisterRequest
+import com.lokahe.backend.rovortex.model.RemoteConfigResponse
 import com.lokahe.backend.rovortex.model.SessionResponse
 import okhttp3.ResponseBody
 import retrofit2.Response
@@ -24,6 +25,7 @@ import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 /**
  * Rovortex gateway API. All errors share the envelope
@@ -94,4 +96,14 @@ interface ApiService {
         @Header("Authorization") bearerToken: String,
         @Body body: ChangePasswordRequest
     ): Response<Unit>
+
+    /**
+     * 公开远程配置：304（ETag 未变）时 body 为 null，Repository 以上次缓存兜底。
+     * etag 原样回传服务端下发的 ETag 头（含引号），由服务端做匹配。
+     */
+    @GET("api/config")
+    suspend fun remoteConfig(
+        @Query("platform") platform: String,
+        @Header("If-None-Match") etag: String?
+    ): Response<RemoteConfigResponse>
 }

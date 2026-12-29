@@ -26,17 +26,29 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.lokahe.androidmvvm.R
 import com.lokahe.androidmvvm.ui.activites.MainActivity
+import com.lokahe.backend.rovortex.RemoteConfigRepository
+import dagger.hilt.android.AndroidEntryPoint
+import jakarta.inject.Inject
+import kotlinx.coroutines.launch
 
 /**
  * 开发者工具页（仅 debug 变体参与编译：代码与 manifest 都在 src/debug，
  * release 产物里物理不存在）。入口：Account 页 Debug 分区 → Developer tools。
  */
+@AndroidEntryPoint
 class DevToolsActivity : ComponentActivity() {
+    @Inject
+    lateinit var remoteConfig: RemoteConfigRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 以独立空任务栈启动（见 startDevTools），正常返回时手动切回 MainActivity。
@@ -54,7 +66,7 @@ class DevToolsActivity : ComponentActivity() {
                 if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
             }
             MaterialTheme(colorScheme = scheme) {
-                DevToolsScreen()
+                DevToolsScreen(remoteConfig)
             }
         }
     }
@@ -62,7 +74,7 @@ class DevToolsActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DevToolsScreen() {
+private fun DevToolsScreen(remoteConfig: RemoteConfigRepository) {
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.dev_tools)) }) }
     ) { padding ->
@@ -107,6 +119,55 @@ private fun DevToolsScreen() {
                         }
                     }
                 }
+            }
+            RemoteConfigCard(remoteConfig)
+        }
+    }
+}
+
+@Composable
+private fun RemoteConfigCard(remoteConfig: RemoteConfigRepository) {
+    val snapshot by remoteConfig.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.remote_config_test),
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                modifier = Modifier.padding(top = 4.dp),
+                text = stringResource(R.string.remote_config_test_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                modifier = Modifier.padding(top = 8.dp),
+                text = "revision ${snapshot.revision}" + if (snapshot.fromCache) " (cached)" else "",
+                style = MaterialTheme.typography.labelLarge
+            )
+            if (snapshot.values.isEmpty()) {
+                Text(
+                    modifier = Modifier.padding(top = 4.dp),
+                    text = stringResource(R.string.remote_config_none),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                snapshot.values.toSortedMap().forEach { (key, value) ->
+                    Text(
+                        modifier = Modifier.padding(top = 2.dp),
+                        text = "$key = $value",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+            Button(
+                modifier = Modifier.padding(top = 8.dp),
+                onClick = { scope.launch { remoteConfig.refresh() } }
+            ) {
+                Text(stringResource(R.string.remote_config_fetch), maxLines = 1)
             }
         }
     }

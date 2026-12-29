@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import com.lokahe.backend.rovortex.RemoteConfigRepository
 import com.lokahe.log.L
 import com.lokahe.log.LogConfig
 import com.lokahe.log.LogLevel
@@ -11,6 +12,11 @@ import com.lokahe.log.LogcatSink
 import com.lokahe.crash.Crash
 import com.lokahe.crash.CrashSink
 import dagger.hilt.android.HiltAndroidApp
+import jakarta.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 import android.os.Build.VERSION.SDK_INT as API
 import android.os.Build.VERSION_CODES as APIS
@@ -18,6 +24,9 @@ import android.os.Build.VERSION_CODES as APIS
 @HiltAndroidApp
 class MyApplication : Application() {
     val TAG = "MyApplication"
+
+    @Inject
+    lateinit var remoteConfig: RemoteConfigRepository
 
     companion object {
         val liveActivities = mutableSetOf<WeakReference<Activity>>()
@@ -64,6 +73,20 @@ class MyApplication : Application() {
         )
         // ANR watchdog：主线程 4s 无响应即实时上报（进程不死场景）
         Crash.startAnrWatchdog()
+
+        // 远程配置：前后台 SSE 订阅 + 兜底拉取；示例消费参数 app.log_level 热更新日志级别
+        remoteConfig.start()
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            remoteConfig.state.collect { snapshot ->
+                val key = "app.log_level"
+                snapshot.values[key]?.let { raw ->
+                    parseLogLevel(raw)?.let { level ->
+                        L.setLevel(level)
+                        L.i(TAG) { "$key=$raw (r${snapshot.revision})" }
+                    }
+                }
+            }
+        }
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
@@ -128,5 +151,14 @@ class MyApplication : Application() {
                 }
             }
         })
+    }
+
+    private fun parseLogLevel(raw: String): LogLevel? = when (raw.uppercase().trim()) {
+        "VERBOSE" -> LogLevel.VERBOSE
+        "DEBUG" -> LogLevel.DEBUG
+        "INFO" -> LogLevel.INFO
+        "WARN" -> LogLevel.WARN
+        "ERROR" -> LogLevel.ERROR
+        else -> null
     }
 }
