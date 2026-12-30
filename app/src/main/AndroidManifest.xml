@@ -33,7 +33,15 @@
                 <data
                     android:host="androidmvvm"
                     android:scheme="lokahe" />
-                <!-- 邮件 /link 中转页跳 rovortex://{signup,entry,password-reset}?code=… -->
+            </intent-filter>
+            <!-- 同一个 intent-filter 内多个 <data> 的属性会合并，host 会串到 rovortex 上，
+                 必须单独一个 filter（rovortex://{signup,entry,password-reset}?code=…） -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
                 <data android:scheme="rovortex" />
             </intent-filter>
         </activity>
