@@ -159,6 +159,8 @@ class RemoteConfigRepository @Inject constructor(
             sseConnected = true
             val request = Request.Builder()
                 .url("${Api.BASE_URL}api/config/stream?since=${_state.value.revision}")
+                // :http 的日志守卫按此头跳过 BODY 级日志（否则无限流被卡死）
+                .header("Accept", "text/event-stream")
                 .build()
             eventSource = sseFactory.newEventSource(request, listener)
         }

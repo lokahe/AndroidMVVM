@@ -5,6 +5,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -34,8 +35,17 @@ object HttpModule {
         loggingInterceptor: HttpLoggingInterceptor,
         config: HttpConfig
     ): OkHttpClient {
+        // SSE 等流式响应不能过 BODY 级日志：HttpLoggingInterceptor 会等流 EOF 才放行，
+        // 无限流被永久卡住（onOpen/onEvent 全部收不到）。流式请求直接透传。
+        val loggingGuard = Interceptor { chain ->
+            if (chain.request().header("Accept") == "text/event-stream") {
+                chain.proceed(chain.request())
+            } else {
+                loggingInterceptor.intercept(chain)
+            }
+        }
         val builder = OkHttpClient.Builder()
-            .addInterceptor(loggingInterceptor)
+            .addInterceptor(loggingGuard)
             .connectTimeout(config.connectTimeoutSeconds, TimeUnit.SECONDS)
             .readTimeout(config.readTimeoutSeconds, TimeUnit.SECONDS)
             .writeTimeout(config.writeTimeoutSeconds, TimeUnit.SECONDS)
