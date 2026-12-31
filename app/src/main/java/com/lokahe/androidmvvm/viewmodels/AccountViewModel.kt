@@ -63,7 +63,7 @@ class AccountViewModel @Inject constructor(
             userRepository.updateDisplayName(token, displayName).cole()
                 .onSuccess { profile ->
                     userManager.userFlow.firstOrNull()?.let { user ->
-                        userManager.saveUser(user.copy(fullName = profile.name ?: user.fullName, profile = profile))
+                        userManager.saveUser(user.copy(fullName = profile.name, profile = profile))
                     }
                     toast(R.string.success.str())
                 }

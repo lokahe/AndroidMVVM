@@ -151,7 +151,9 @@ open class BaseViewModel(
         val token = userManager.currentSession()?.accessToken ?: return
         val user = userManager.userFlow.firstOrNull() ?: return
         userRepository.fetchProfileById(token, user.id).cole().onSuccess { profile ->
-            userManager.saveUser(user.copy(profile = profile))
+            // profile.name = display_name (null when unset) — sync into
+            // fullName too, or the row keeps the stale cached value.
+            userManager.saveUser(user.copy(profile = profile, fullName = profile.name))
         }
     }
 

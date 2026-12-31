@@ -20,7 +20,9 @@ fun RovortexUser.toDomain(): User = User(
     email = email,
     phone = null,
     name = username,
-    fullName = username,
+    // Auth payload (login/refresh/OAuth) carries no display_name — do NOT
+    // bake username into fullName; the header fallback lives in User.name().
+    fullName = null,
     avatarUrl = null,
     profile = null
 )
